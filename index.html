@@ -550,6 +550,7 @@
         #calendar-widget .cal-todos.cal-todos-dark::before { background: rgba(255, 255, 255, calc(var(--cal-todo-scrim, 0.36) + 0.1)); }
         #calendar-widget .cal-todos.cal-todos-on { opacity: 0; visibility: hidden; transition: opacity 0.12s ease, visibility 0s linear 0.12s; }
         #calendar-widget.is-open:not(.is-busy) .cal-todos.cal-todos-on { opacity: 1; visibility: visible; transition: opacity 0.4s ease 0.12s, visibility 0s; }
+        #calendar-widget.is-open.cal-moving:not(.is-busy) .cal-todos.cal-todos-on { opacity: 0; visibility: hidden; transition: opacity 0.12s ease, visibility 0s linear 0.12s; }
         #calendar-widget .cal-todo {
           font-size: calc(var(--cal-size, 84px) * 0.215); font-weight: 600; line-height: 1.3; letter-spacing: 0.005em;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -646,6 +647,10 @@
           padding: 0 var(--cal-band-pad, 110px) 0 14px;
           text-align: right;
         }
+        /* With the window open, the band (and the tile in it) is its handle: drag it to move the whole calendar. */
+        #calendar-widget .cal-panel.cal-ready .cal-band { cursor: grab; touch-action: none; }
+        #calendar-widget.cal-moving .cal-band,
+        #calendar-widget.cal-moving .cal-tile { cursor: grabbing; }
         #calendar-widget .cal-up .cal-band { order: 2; }
         #calendar-widget .cal-up .cal-body { order: 1; }
         #calendar-widget .cal-band::before {
@@ -1544,7 +1549,8 @@
            controller: toggle(), open(), close(), refreshDate(), reload(), intro(),
                        setAccent(hex), setMode(mode), setPreferRight(bool), setPhotoScale(s),
                        setShowTodos(bool), refreshTodos() (the backdrop changed),
-                       relayout(), destroy(), isOpen, isBusy, mode, state
+                       relayout(), moveStart() -> { x0, x1, y0, y1 } | null, moveEnd()   (dragging it while open),
+                       destroy(), isOpen, isBusy, mode, state
 
            All motion is sampled from JS pose functions into Web Animations keyframes
            (transform / opacity only), so it runs on the compositor even when the main
@@ -2395,13 +2401,14 @@
               else { pt = Math.max(-inset, f.TOP); if (pt + ph > f.BOT) pt = f.BOT - ph; }
               var ty = up ? pt + ph - inset - T : pt + inset;
               g.ph = ph; g.pt = pt; g.ty = ty; g.up = up;
-              g.loopRoom = up ? (Math.min(0, ty) - f.TOP - 17) : (f.BOT - Math.max(T, ty + T) - 17);
-              g.headroom = Math.min(0, ty) - f.TOP - 17;                  // room above the tile for the jump
               return finishGeom(g, f);
             }
-            // Derived values for the window spring (origin at the tile centre, start scale, overshoot caps).
+            // Derived values that depend on where the widget is on screen: room for the tile's jumps and loops, and the
+            // window spring (origin at the tile centre, start scale, overshoot caps). Again after a pinch or a move.
             function finishGeom(g, f) {
               var T = g.T, pl = g.pl, pt = g.pt, pw = g.pw, ph = g.ph, cx = g.tx + T / 2, cy = g.ty + T / 2;
+              g.loopRoom = g.up ? (Math.min(0, g.ty) - f.TOP - 17) : (f.BOT - Math.max(T, g.ty + T) - 17);
+              g.headroom = Math.min(0, g.ty) - f.TOP - 17;                // room above the tile for the jump
               g.sx0 = T / pw; g.sy0 = T / ph; g.ox = cx - pl; g.oy = cy - pt;
               var eL = cx - pl, eR = pl + pw - cx, eT = cy - pt, eB = pt + ph - cy;
               var sL = pl - (f.vl + 4), sR = (f.vr - 4) - (pl + pw), sT = pt - (f.vt + 4), sB = (f.vb - 4) - (pt + ph);
@@ -3552,6 +3559,36 @@
               if (!PH.timer) phTimerStart();
               phRedrawIfDue();
             }
+            // ------------------------------------------------------ moving it while open
+            // The host drags the whole widget while the window is open: the tile's spot, the tile and the window move as
+            // one and keep their layout. moveStart() (on the first move) says how far it may go from where it is, in px,
+            // keeping the window, the tile and its spot inside the margins (never pushing them further out if they already
+            // poke out); the blur and the to-dos step aside while it moves. moveEnd() on release.
+            var moving = false;
+            function moveStart() {
+              if (destroyed || state !== 'open' || cur || !geom) return null;
+              var f = frame();
+              if (!f) return null;
+              var g = geom, T = f.T;
+              var l = Math.min(g.pl, g.tx, 0), r = Math.max(g.pl + g.pw, g.tx + T, T);
+              var t = Math.min(g.pt, g.ty, 0), b = Math.max(g.pt + g.ph, g.ty + T, T);
+              function span(a, z) { return [Math.min(a, z, 0), Math.max(a, z, 0)]; }
+              var sx = span(f.L - l, f.R - r), sy = span(f.TOP - t, f.BOT - b);
+              moving = true;
+              frost(false);                                             // the blur is never recomputed during motion
+              root.classList.add('cal-moving');
+              return { x0: sx[0], x1: sx[1], y0: sy[0], y1: sy[1] };
+            }
+            function moveEnd() {
+              if (!moving) return;
+              moving = false;
+              root.classList.remove('cal-moving');
+              if (destroyed || state !== 'open' || !geom) return;
+              var f = frame();
+              if (f) finishGeom(geom, f);                               // the close jumps and springs from where it is now
+              if (view === 'list') frost(true, reduced() ? 0 : 120);
+              placeTodos(true);
+            }
             var rzTimer = 0;
             function onResize() { clearTimeout(rzTimer); rzTimer = setTimeout(function () { relayout(); placeTodos(true); }, 140); }
 
@@ -3616,6 +3653,8 @@
               refreshTodos: function () { placeTodos(true); },
               setPhotoScale: setPhotoScale,
               relayout: relayout,
+              moveStart: moveStart,
+              moveEnd: moveEnd,
               destroy: function () {
                 if (destroyed) return;
                 if (cur) interrupt();
@@ -3631,7 +3670,7 @@
                 root.classList.remove('cal-acc-light');
                 document.removeEventListener('visibilitychange', onVisibility);
                 window.removeEventListener('resize', onResize);
-                root.classList.remove('is-open', 'is-busy', 'is-active');
+                root.classList.remove('is-open', 'is-busy', 'is-active', 'cal-moving');
                 root.innerHTML = '';
                 delete root.__calWidget;
               },
@@ -7480,6 +7519,7 @@
 
                     const makeDraggable = (el) => {
                         let oX, oY, isD, hasMoved;
+                        let calMove = null; // the calendar with its window open: how far the whole thing may go (from calendarWidget.moveStart)
                         let isPinching = false, initialPinchDist, initialScale;
                         const pinch = PINCH_TARGETS[el.id];
                         const getDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -7498,7 +7538,14 @@
                             }
                             if (!isD) return; 
                             e.preventDefault(); 
-                            if (!hasMoved) foldForDrag();
+                            if (!hasMoved) {
+                                foldForDrag();
+                                if (el.id === 'calendar-widget' && window.calendarWidget && window.calendarWidget.isOpen) {
+                                    const r = window.calendarWidget.moveStart(); // null while it is busy: it stays put
+                                    if (!r) return;
+                                    calMove = { x: el.offsetLeft, y: el.offsetTop, r };
+                                }
+                            }
                             hasMoved = true;
                             
                             let cX, cY;
@@ -7511,13 +7558,20 @@
                             }
                             
                             let nX = cX - oX, nY = cY - oY;
-                            const sR = lockScreen;
-                            const maxX = sR.clientWidth - el.offsetWidth;
-                            const maxY = sR.clientHeight - el.offsetHeight;
-                            // A widget bigger than the screen gets the overflow range instead of being pinned at 0,
-                            // so its far side (and resize handle) can still be brought into view.
-                            nX = Math.max(Math.min(0, maxX), Math.min(nX, Math.max(0, maxX)));
-                            nY = Math.max(Math.min(0, maxY), Math.min(nY, Math.max(0, maxY)));
+                            if (calMove) {
+                                // The open window moves along and stays on screen.
+                                const { x, y, r } = calMove;
+                                nX = Math.max(x + r.x0, Math.min(nX, x + r.x1));
+                                nY = Math.max(y + r.y0, Math.min(nY, y + r.y1));
+                            } else {
+                                const sR = lockScreen;
+                                const maxX = sR.clientWidth - el.offsetWidth;
+                                const maxY = sR.clientHeight - el.offsetHeight;
+                                // A widget bigger than the screen gets the overflow range instead of being pinned at 0,
+                                // so its far side (and resize handle) can still be brought into view.
+                                nX = Math.max(Math.min(0, maxX), Math.min(nX, Math.max(0, maxX)));
+                                nY = Math.max(Math.min(0, maxY), Math.min(nY, Math.max(0, maxY)));
+                            }
                             el.style.left = `${nX}px`; 
                             el.style.top = `${nY}px`;
                             if(['clock', 'stock-widget'].indexOf(el.id) === -1) el.style.transform = 'none';
@@ -7533,6 +7587,7 @@
                             if (pinched && pinch.onEnd) pinch.onEnd();
                             isD = false;
                             isPinching = false;
+                            if (calMove) { calMove = null; if (window.calendarWidget) window.calendarWidget.moveEnd(); }
                             if (hasMoved || pinched) { // a pinch moves the widget too, to keep it centred while it grows
                                 savePos();
                                 // Also save webcam-specific state if it was the webcam widget that moved
@@ -7558,7 +7613,14 @@
                             }
                             if (el.isEditing) return;
                             if ((el.id === 'video-widget' || el.id === 'phone-widget') && el.classList.contains('is-full')) return; // no dragging while fullscreen
-                            if (el.id === 'calendar-widget' && (e.target.closest('#calendar-panel') || (window.calendarWidget && (window.calendarWidget.isOpen || window.calendarWidget.isBusy)))) return; // it stays put while its week is out
+                            if (el.id === 'calendar-widget') {
+                                // With its window open it moves by the tile or the window's band (not the list, the photos or the gear),
+                                // and only once the window has settled; never while it is opening, closing or bouncing.
+                                const cw = window.calendarWidget;
+                                const open = !!(cw && (cw.isOpen || cw.isBusy));
+                                if (open && (cw.state !== 'open' || cw.isBusy)) return;
+                                if (e.target.closest('#calendar-panel') && (!open || !e.target.closest('.cal-band') || e.target.closest('.cal-gear'))) return;
+                            }
                             if (e.target.closest('#music-controls, #remove-gif-btn, #webcam-controls, #note-settings-btn, #webcam-portrait-btn, #taxi-controls, #video-controls, #video-header-actions, #video-iframe, #phone-header-actions, #phone-overlay-actions, #phone-resize-grip')) return;
                             if (e.touches && e.touches.length === 2 && pinch) {
                                 if (!isD) hasMoved = false;
