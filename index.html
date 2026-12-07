@@ -5567,7 +5567,12 @@
                     const portraitBtn = document.getElementById('webcam-portrait-btn');
                     let isWebcamPortraitMode = false; // Renamed for clarity
                     let webcamPortraitBtnTimer = null;
-                    let webcam_transform = { scale: 1, panX: 0, panY: 0 };
+                    // The feed's zoom and pan, kept once per shape (Full and 9:16) so flipping between them gives each its own framing back.
+                    // panX/panY are fractions of the feed's width/height, not pixels, so the same part of the picture stays in view at any widget size.
+                    const WEBCAM_ZOOM_KEY = 'webcamZoom_v2';
+                    const WEBCAM_MAX_ZOOM = 5;
+                    let webcamZooms = { full: { scale: 1, panX: 0, panY: 0 }, portrait: { scale: 1, panX: 0, panY: 0 } };
+                    let webcam_transform = webcamZooms.full; // the shape showing now; always one of webcamZooms' entries
                     let webcamClickTimer = null;
                     let webcamGlowTimeout = null;
                     
@@ -5706,18 +5711,29 @@
                             if (this.elements.toggleIcon) this.elements.toggleIcon.className = 'fa-solid fa-video-slash';
                             if (!isRestarting) this.elements.widget.style.display = 'none';
                         },
-                                            savePanZoomState() { localStorage.setItem('webcamPanZoomState', JSON.stringify(webcam_transform)); },
+                    // The one place the zoom is kept. (It used to be in two, and a reload brought back the older one.)
+                    savePanZoomState() { localStorage.setItem(WEBCAM_ZOOM_KEY, JSON.stringify(webcamZooms)); },
                     loadPanZoomState() {
-                        const state = localStorage.getItem('webcamPanZoomState');
-                        if (state) {
-                            try {
-                                const obj = JSON.parse(state);
-                                if (typeof obj.scale === 'number' && typeof obj.panX === 'number' && typeof obj.panY === 'number') {
-                                    webcam_transform = obj;
-                                    applyWebcamTransform();
-                                }
-                            } catch {}
+                        const valid = (t) => !!t && [t.scale, t.panX, t.panY].every(n => typeof n === 'number' && isFinite(n));
+                        let saved = null;
+                        try { saved = JSON.parse(localStorage.getItem(WEBCAM_ZOOM_KEY)); } catch {}
+                        if (saved) {
+                            ['full', 'portrait'].forEach(k => {
+                                if (valid(saved[k])) webcamZooms[k] = { scale: saved[k].scale, panX: saved[k].panX, panY: saved[k].panY };
+                            });
+                        } else {
+                            // Older saves held a single pan in pixels, for whichever shape was showing: turn it into fractions of the widget's size.
+                            let old = null;
+                            try { old = JSON.parse(localStorage.getItem('webcamPanZoomState')); } catch {}
+                            if (valid(old)) {
+                                const w = parseFloat(webcamWidget.style.width) || webcamWidget.offsetWidth || 320;
+                                const h = parseFloat(webcamWidget.style.height) || webcamWidget.offsetHeight || 240;
+                                webcamZooms[isWebcamPortraitMode ? 'portrait' : 'full'] = { scale: old.scale, panX: old.panX / w, panY: old.panY / h };
+                                this.savePanZoomState();
+                            }
+                            localStorage.removeItem('webcamPanZoomState');
                         }
+                        selectWebcamZoom();
                     },
                     saveAllWebcamState() {
                         const state = {
@@ -5730,7 +5746,7 @@
                                 height: webcamWidget.style.height || webcamWidget.offsetHeight + 'px'
                             },
                             portraitMode: isWebcamPortraitMode,
-                            panZoom: webcam_transform
+                            mirrored: !videoWrapper.classList.contains('normal-view')
                         };
                         localStorage.setItem('webcamFullState', JSON.stringify(state));
                     },
@@ -5760,13 +5776,13 @@
                                     }
                                 }
                                 
-                                // Restore pan/zoom
-                                if (obj.panZoom && typeof obj.panZoom.scale === 'number') {
-                                    webcam_transform = obj.panZoom;
-                                    applyWebcamTransform();
+                                // Restore the long-press mirror (any panZoom in older saves is stale: the zoom lives in WEBCAM_ZOOM_KEY)
+                                if (typeof obj.mirrored === 'boolean') {
+                                    videoWrapper.classList.toggle('normal-view', !obj.mirrored);
                                 }
                             } catch {}
                         }
+                        this.loadPanZoomState(); // after the shape, so the shape's own zoom is the one shown
                     }
                     };
                     window.webcamPlayer = webcamPlayer;
@@ -5775,9 +5791,36 @@
                     // Load saved state when page loads
                     webcamPlayer.loadAllWebcamState();
 
+                    // translate() in % is a share of the canvas, which fills the feed, so the pan needs no measuring and survives resizes.
                     function applyWebcamTransform() {
-                        canvasEl.style.transform = `translate(${webcam_transform.panX}px, ${webcam_transform.panY}px) scale(${webcam_transform.scale})`;
+                        canvasEl.style.transform = `translate(${webcam_transform.panX * 100}%, ${webcam_transform.panY * 100}%) scale(${webcam_transform.scale})`;
                         updateWebcamCursor();
+                    }
+
+                    // Zoom 1-5x, and a pan no further than where an edge of the picture would show (none at 1x).
+                    function clampWebcamTransform() {
+                        const t = webcam_transform;
+                        t.scale = Math.max(1, Math.min(WEBCAM_MAX_ZOOM, t.scale));
+                        const m = (t.scale - 1) / 2;
+                        t.panX = Math.max(-m, Math.min(m, t.panX));
+                        t.panY = Math.max(-m, Math.min(m, t.panY));
+                    }
+
+                    function selectWebcamZoom() {
+                        webcam_transform = webcamZooms[isWebcamPortraitMode ? 'portrait' : 'full'];
+                        clampWebcamTransform();
+                        applyWebcamTransform();
+                    }
+
+                    // Zooms about the middle of the feed from a starting zoom and pan: the pan grows with the zoom,
+                    // so whatever was in the middle stays there instead of sliding towards the centre.
+                    function zoomWebcamFrom(start, scale) {
+                        const s = Math.max(1, Math.min(WEBCAM_MAX_ZOOM, scale));
+                        webcam_transform.scale = s;
+                        webcam_transform.panX = start.panX * s / start.scale;
+                        webcam_transform.panY = start.panY * s / start.scale;
+                        clampWebcamTransform();
+                        applyWebcamTransform();
                     }
                     
                     function updateWebcamCursor() {
@@ -5823,7 +5866,6 @@
                         window.isWebcamPanZoomMode = !window.isWebcamPanZoomMode;
                         webcamWidget.classList.toggle('webcam-pan-zoom-active', window.isWebcamPanZoomMode);
                         if (window.isWebcamPanZoomMode) {
-                            webcamPlayer.loadPanZoomState();
                             clearTimeout(webcamGlowTimeout);
                             webcamGlowTimeout = setTimeout(() => {
                                 webcamWidget.classList.remove('webcam-pan-zoom-active');
@@ -5898,19 +5940,9 @@
                             webcamWidget.style.height = `${Math.round(newWidth * 9 / 16)}px`;
                         }
                         
-                        // Recalculate and clamp pan position after resize
-                        setTimeout(() => {
-                            if (webcam_transform.scale > 1) {
-                                const rect = videoWrapper.getBoundingClientRect();
-                                const max_panX = (rect.width * webcam_transform.scale - rect.width) / 2;
-                                const max_panY = (rect.height * webcam_transform.scale - rect.height) / 2;
-                                webcam_transform.panX = Math.max(-max_panX, Math.min(max_panX, webcam_transform.panX));
-                                webcam_transform.panY = Math.max(-max_panY, Math.min(max_panY, webcam_transform.panY));
-                                applyWebcamTransform();
-                                webcamPlayer.savePanZoomState();
-                            }
-                        }, 10); // Small delay to let resize complete
-                        
+                        // Each shape keeps its own zoom, so going back to Full gives back the Full framing
+                        selectWebcamZoom();
+
                         portraitBtn.textContent = isWebcamPortraitMode ? 'Full' : '9:16';
                         showPortraitBtn(); // Reset the hide timer
                         
@@ -5966,6 +5998,7 @@
                         webcamLongPressTimer = setTimeout(() => {
                             if (webcamLongPressStarted) {
                                 videoWrapper.classList.toggle('normal-view');
+                                webcamPlayer.saveAllWebcamState(); // so the mirror is still the same after a reload
                                 // Brief visual feedback
                                 videoWrapper.style.filter = 'brightness(1.3)';
                                 setTimeout(() => videoWrapper.style.filter = '', 150);
@@ -5993,23 +6026,7 @@
                     videoWrapper.addEventListener('wheel', (e) => {
                         if (!window.isWebcamPanZoomMode) return;
                         e.preventDefault();
-                        let scale = webcam_transform.scale * (e.deltaY < 0 ? 1.08 : 1 / 1.08);
-                        webcam_transform.scale = Math.max(1, Math.min(5, scale));
-                        
-                        // Apply bounds checking after zoom and reset pan if zoomed fully out
-                        if (webcam_transform.scale > 1) {
-                            const rect = videoWrapper.getBoundingClientRect();
-                            const max_panX = (rect.width * webcam_transform.scale - rect.width) / 2;
-                            const max_panY = (rect.height * webcam_transform.scale - rect.height) / 2;
-                            webcam_transform.panX = Math.max(-max_panX, Math.min(max_panX, webcam_transform.panX));
-                            webcam_transform.panY = Math.max(-max_panY, Math.min(max_panY, webcam_transform.panY));
-                        } else {
-                            // Reset pan position when fully zoomed out
-                            webcam_transform.panX = 0;
-                            webcam_transform.panY = 0;
-                        }
-                        
-                        applyWebcamTransform();
+                        zoomWebcamFrom({ ...webcam_transform }, webcam_transform.scale * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
                         webcamPlayer.savePanZoomState();
                     }, { passive: false });
                     
@@ -6078,28 +6095,22 @@
                         if (!window.isWebcamPanZoomMode || !touchGestureState.startTransform) return;
                         e.preventDefault();
                         e.stopPropagation();
+                        const start = touchGestureState.startTransform;
                         if (e.touches.length === 2 && touchGestureState.initialPinchDist) {
-                            webcam_transform.scale = Math.max(1.0, touchGestureState.startTransform.scale * (get_touch_dist(e.touches) / touchGestureState.initialPinchDist));
+                            zoomWebcamFrom(start, start.scale * (get_touch_dist(e.touches) / touchGestureState.initialPinchDist));
                         } else if (e.touches.length === 1 && touchGestureState.startTouch && webcam_transform.scale > 1) {
                             const dx = e.touches[0].clientX - touchGestureState.startTouch.x;
                             const dy = e.touches[0].clientY - touchGestureState.startTouch.y;
-                            
+
                             // Reverse X direction when mirrored (not normal-view)
                             const isMirrored = !videoWrapper.classList.contains('normal-view');
                             const adjustedDx = isMirrored ? -dx : dx;
-                            
-                            webcam_transform.panX = touchGestureState.startTransform.panX + adjustedDx;
-                            webcam_transform.panY = touchGestureState.startTransform.panY + dy;
+
+                            webcam_transform.panX = start.panX + adjustedDx / (videoWrapper.clientWidth || 1);
+                            webcam_transform.panY = start.panY + dy / (videoWrapper.clientHeight || 1);
+                            clampWebcamTransform();
+                            applyWebcamTransform();
                         }
-                        // Apply bounds checking when zoomed in
-                        if (webcam_transform.scale > 1) {
-                            const rect = videoWrapper.getBoundingClientRect();
-                            const max_panX = (rect.width * webcam_transform.scale - rect.width) / 2;
-                            const max_panY = (rect.height * webcam_transform.scale - rect.height) / 2;
-                            webcam_transform.panX = Math.max(-max_panX, Math.min(max_panX, webcam_transform.panX));
-                            webcam_transform.panY = Math.max(-max_panY, Math.min(max_panY, webcam_transform.panY));
-                        }
-                        applyWebcamTransform();
                     }, { passive: false });
 
                     videoWrapper.addEventListener('touchend', () => {
@@ -6130,16 +6141,9 @@
                         const isMirrored = !videoWrapper.classList.contains('normal-view');
                         const adjustedDeltaX = isMirrored ? -deltaX : deltaX;
                         
-                        webcam_transform.panX = webcamPanMouse.startPanX + adjustedDeltaX;
-                        webcam_transform.panY = webcamPanMouse.startPanY + deltaY;
-                        
-                        // Apply bounds checking to keep within visible area
-                        const rect = videoWrapper.getBoundingClientRect();
-                        const max_panX = (rect.width * webcam_transform.scale - rect.width) / 2;
-                        const max_panY = (rect.height * webcam_transform.scale - rect.height) / 2;
-                        webcam_transform.panX = Math.max(-max_panX, Math.min(max_panX, webcam_transform.panX));
-                        webcam_transform.panY = Math.max(-max_panY, Math.min(max_panY, webcam_transform.panY));
-                        
+                        webcam_transform.panX = webcamPanMouse.startPanX + adjustedDeltaX / (videoWrapper.clientWidth || 1);
+                        webcam_transform.panY = webcamPanMouse.startPanY + deltaY / (videoWrapper.clientHeight || 1);
+                        clampWebcamTransform();
                         applyWebcamTransform();
                     }
 
