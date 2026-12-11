@@ -2360,6 +2360,7 @@
               E.panel.setAttribute('aria-hidden', 'false');
               if (!revealed && !E.body.classList.contains('cal-wait')) renderContent(false);
               phPlace(PH.offset);
+              paintTile();
             }
             function reveal() {
               revealed = true;
@@ -2384,7 +2385,7 @@
             }
             function closeStarted() {
               frost(false);
-              if (mode === 'photo' && PH.shown !== 0) { PH.shown = 0; paintTile(); }   // the date rolls back while it closes
+              paintTile();                                              // roll back to today during the close
               E.panel.classList.remove('cal-ready');
               phTimerStop(); phStop(); phCancelDrag();
               pendingSwitch = false;
@@ -2394,6 +2395,7 @@
             function closeEnded() {
               state = 'closed';
               resetSlideshow();
+              paintTile(true);                                          // don't leave the reel spinning on the home screen
               pendingRelayout = false;
               frost(false);
               E.panel.classList.remove('cal-show', 'cal-ready');
@@ -3436,17 +3438,18 @@
             }
 
             // --------------------------------------------------------------- tile date
-            // Today's date; in photo mode the day of the event on the current slide instead (the first one while closed,
-            // today while it is already under way).
-            function paintTile() {
+            // Today on the home tile; a future event's date only while the photo window is expanded.
+            function paintTile(immediate) {
               var now = new Date(), d = now, ev = null;
-              if (mode === 'photo' && known && known.events.length) ev = PH.events[PH.shown] || known.events[0];
+              if ((state === 'opening' || state === 'open') && mode === 'photo' && known && known.events.length) {
+                ev = PH.events[PH.shown] || known.events[0];
+              }
               if (ev) {
                 var ed = evInfo(ev).d;
                 if (ed && dateKey(ed) > dateKey(now)) d = ed;
               }
               E.tile.setAttribute('aria-label', 'Calendar, ' + (d !== now ? 'event on ' : '') + WDL[d.getDay()] + ' ' + d.getDate() + ' ' + MONL[d.getMonth()]);
-              setTileDate(d);
+              setTileDate(d, immediate);
             }
 
             // When the date on the tile changes, the day number (and the month, when it passes one) spins like a drum
@@ -3461,12 +3464,12 @@
               E.month.textContent = MON[d.getMonth()].toUpperCase();
               E.day.textContent = String(d.getDate());
             }
-            function setTileDate(d) {
+            function setTileDate(d, immediate) {
               var to = dayIndex(d);
-              if (tileRoll && tileRoll.to === to) return;              // already on its way there
+              if (!immediate && tileRoll && tileRoll.to === to) return;              // already on its way there
               var from = tileRoll ? stopTileRoll() : tileShown;      // carry on from the date it is passing
               tileShown = to;
-              if (from == null || from === to || reduced() || destroyed) { showDateNow(d); return; }
+              if (immediate || from == null || from === to || reduced() || destroyed) { showDateNow(d); return; }
               rollTile(from, to);
             }
             // easeOutBack amount that overshoots by about `frac` of the travel
