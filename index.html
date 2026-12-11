@@ -68,16 +68,6 @@
         #note-settings-btn { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; background-color: rgba(0,0,0,0.5); color: white; border-radius: 50%; display: none; justify-content: center; align-items: center; font-size: 16px; cursor: pointer; z-index: 12; }
         #note-widget.edit-mode #note-settings-btn { display: flex; }
 
-        #music-widget { top: 45%; left: 10%; width: 300px; display: flex; flex-direction: column; justify-content: center; }
-        #music-info-container { display: flex; gap: 12px; align-items: center; }
-        #music-album-art { width: 60px; height: 60px; background-size: cover; background-position: center; border-radius: 8px; flex-shrink: 0; display: flex; justify-content: center; align-items: center; font-size: 2rem; background-color: rgba(0,0,0,0.2); }
-        #music-details { text-align: left; overflow: hidden; }
-        #music-title { font-weight: 500; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-        #music-artist { font-size: 0.9em; color: #ccc; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-        #music-controls { display: flex; justify-content: space-around; align-items: center; margin-top: 12px; }
-        #music-controls i { font-size: 1.5rem; cursor: pointer; transition: transform 0.2s; }
-        #music-controls i:hover { transform: scale(1.1); }
-        #music-widget.no-station #music-controls { display: none; }
         #gif-widget { top: 25%; left: 75%; width: 200px; height: 200px; padding: 0; background-color: transparent; backdrop-filter: none; resize: both; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 2px dashed rgba(255, 255, 255, 0.2); border-radius: 12px; }
         #gif-widget.has-gif { border: none; }
         #gif-widget-placeholder { font-size: 4rem; color: rgba(255, 255, 255, 0.5); }
@@ -198,13 +188,12 @@
             color: white;
         }
 
-        #lock-screen.light-theme #music-artist { color: #555; }
         #settings-btn { top: 80%; left: 50px; }
         #settings-btn svg circle:nth-child(2) { stroke: var(--icon-stroke-color); }
         #settings-menu, #stock-editor-menu, #note-editor-menu, #radio-menu, #gif-chooser-menu, #media-browser-menu, #taxi-settings-menu, #taxi-history-menu, #phone-settings-menu, #calendar-settings-menu, #exit-fullscreen-menu { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.7); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); display: none; justify-content: center; align-items: center; z-index: 1000; opacity: 0; transition: opacity 0.3s ease; }
         #settings-menu.visible, #stock-editor-menu.visible, #note-editor-menu.visible, #radio-menu.visible, #gif-chooser-menu.visible, #media-browser-menu.visible, #taxi-settings-menu.visible, #taxi-history-menu.visible, #phone-settings-menu.visible, #calendar-settings-menu.visible, #exit-fullscreen-menu.visible { display: flex; opacity: 1; }
         .menu-content { background-color: #2c2c2e; padding: 30px; border-radius: 20px; width: 90%; max-width: 500px; color: #f2f2f7; text-align: left; position: relative; box-shadow: 0 5px 25px rgba(0,0,0,0.5); transform: scale(0.95); transition: transform 0.3s ease; }
-        #radio-menu .menu-content, #gif-chooser-menu .menu-content { max-height: 80vh; overflow-y: auto; }
+        #gif-chooser-menu .menu-content { max-height: 80vh; overflow-y: auto; }
         #stock-editor-menu .menu-content { text-align: center; }
         #settings-menu.visible .menu-content, #stock-editor-menu.visible .menu-content, #note-editor-menu.visible .menu-content, #radio-menu.visible .menu-content, #gif-chooser-menu.visible .menu-content, #media-browser-menu.visible .menu-content, #taxi-settings-menu.visible .menu-content, #taxi-history-menu.visible .menu-content, #phone-settings-menu.visible .menu-content, #calendar-settings-menu.visible .menu-content, #exit-fullscreen-menu.visible .menu-content { transform: scale(1); }
         .menu-content h2 {text-align: center;}
@@ -244,12 +233,58 @@
         .wallpaper-thumbnail:hover, .gif-thumbnail:hover { border-color: #0a84ff; transform: scale(1.05); }
         .remove-thumb-btn { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; background-color: rgba(0,0,0,0.6); color: white; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 14px; line-height: 20px; font-family: sans-serif; cursor: pointer; opacity: 0; transition: opacity 0.2s; z-index: 2;}
         .wallpaper-thumbnail:hover .remove-thumb-btn, .gif-thumbnail:hover .remove-thumb-btn { opacity: 1; }
-        #radio-channel-list { margin-top: 20px; }
-        .radio-channel-item { padding: 15px; border-bottom: 1px solid #444; cursor: pointer; transition: background-color 0.2s; }
-        .radio-channel-item:hover { background-color: rgba(255,255,255,0.1); }
-        .radio-channel-item:last-child { border-bottom: none; }
-        .radio-channel-item .name { font-weight: 500; }
-        .radio-channel-item .genre { font-size: 0.9em; color: #aaa; margin-top: 4px; }
+        /* Radio is self-contained: the phone mirror serves the same HTML without extra assets. */
+        #music-widget { top:45%; left:10%; width:312px; max-width:calc(100vw - 24px); padding:14px; border:1px solid #40565b; border-radius:20px; background:linear-gradient(125deg,#14272b,#101718 64%); color:#f0f9f8; text-shadow:none; }
+        #music-info-container { display:flex; gap:12px; align-items:center; }
+        #music-details { min-width:0; flex:1; }
+        #music-title,#music-artist { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        #music-title { font-size:1.12rem; font-weight:700; margin:4px 0; }
+        #music-artist, #lock-screen.light-theme #music-artist { color:#b0c5c6; font-size:.83rem; }
+        .radio-kicker { color:#7eeed7; letter-spacing:.19em; font-size:.62rem; font-weight:700; }
+        #music-controls { display:flex; gap:6px; align-items:center; margin-top:12px; }
+        #music-controls button,#radio-menu button { font:inherit; cursor:pointer; touch-action:manipulation; }
+        #music-controls button { min-width:46px; min-height:46px; color:#e4f7f3; background:#243437; border:1px solid #3b5053; border-radius:12px; font-size:1.25rem; }
+        #music-controls #music-play-pause { color:#08251d; background:#82ecd0; border-color:#82ecd0; font-size:.92rem; }
+        #music-controls button:disabled { opacity:.45; cursor:default; }
+        #music-controls #music-browse { flex:1; font-size:.9rem; font-weight:700; }
+        #music-browse span { margin-left:.25em; color:#82ecd0; }
+        #music-widget.no-station .radio-skip,#music-widget.no-station #music-play-pause { display:none; }
+        .radio-logo { display:grid; place-items:center; width:56px; height:56px; position:relative; flex:none; border-radius:13px; overflow:hidden; color:#9cf4df; background:#26474b; font-size:.95rem; font-weight:800; letter-spacing:.04em; }
+        .radio-logo img { position:absolute; inset:0; width:100%; height:100%; padding:5px; object-fit:contain; border-radius:inherit; background:#edf5f5; }
+        #radio-menu .menu-content { display:flex; flex-direction:column; width:min(940px,calc(100vw - 32px)); max-width:none; max-height:calc(100vh - 28px); padding:0; overflow:hidden; border:1px solid #435b60; border-radius:25px; background:#121b1e; color:#edf7f6; box-shadow:0 24px 85px #000b; }
+        .radio-header { padding:22px 24px 16px; background:radial-gradient(ellipse at 18% 0%,#224a48,transparent 70%),#172427; }
+        .radio-header h2 { margin:5px 0 2px; text-align:left; font-size:2.1rem; letter-spacing:-.05em; }
+        .radio-header p, #radio-status,.radio-footer { color:#afc4c6; font-size:.86rem; }
+        #radio-menu #close-radio-btn { top:14px; right:14px; min-width:46px; min-height:46px; border:1px solid #51676a; border-radius:14px; color:#edf7f6; background:#25373a; font-size:1.65rem; }
+        .radio-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 24px; border-block:1px solid #34494d; }
+        #radio-filters { display:flex; gap:6px; flex-wrap:wrap; }
+        #radio-filters button,#radio-more,#radio-retry { min-height:46px; padding:0 13px; border:1px solid #465d60; border-radius:11px; background:#203033; color:#d5e8e9; }
+        #radio-filters [aria-pressed="true"] { color:#09261e; background:#82ecd0; border-color:#82ecd0; font-weight:700; }
+        #radio-search { flex:1 1 190px; min-width:0; min-height:46px; border:1px solid #465d60; border-radius:11px; background:#0d1416; color:#edf7f6; font:inherit; padding:0 12px; }
+        #radio-search::placeholder { color:#aabcbf; }
+        .radio-results { min-height:0; overflow:auto; overscroll-behavior:contain; padding:12px 24px 16px; color-scheme:dark; }
+        #radio-status { margin-bottom:11px; min-height:1.1em; }
+        #radio-channel-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(224px,100%),1fr)); gap:9px; }
+        .radio-card { display:flex; min-width:0; overflow:hidden; align-items:center; border-radius:15px; border:1px solid #3f5356; background:#1b292c; }
+        .radio-card[data-current="true"] { border-color:#82ecd0; background:#213d3b; box-shadow:inset 0 0 0 1px #82ecd055; }
+        #radio-menu .radio-tune { display:flex; align-items:center; gap:10px; flex:1; min-width:0; min-height:76px; padding:8px; border:0; background:none; color:inherit; text-align:left; }
+        .radio-tune:hover,.radio-star:hover { background:#7ce6ce18 !important; }
+        .radio-tune .radio-logo { width:48px; height:48px; border-radius:10px; }
+        .radio-card-text { display:grid; gap:4px; min-width:0; }
+        .radio-card-text strong,.radio-card-text small { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+        .radio-card-text strong { font-size:.94rem; }
+        .radio-card-text small { color:#b3cbcb; font-size:.74rem; }
+        #radio-menu .radio-star { flex:none; width:45px; min-height:50px; border:0; border-left:1px solid #43575b; background:none; color:#aabec0; font-size:1.23rem; }
+        #radio-menu .radio-star[aria-pressed="true"] { color:#ffe192; }
+        #radio-more { margin-top:12px; }
+        .radio-footer { padding:8px 24px 10px; border-top:1px solid #35494b; font-size:.73rem; }
+        .radio-footer a { color:#bde0dc; }
+        #music-controls button:focus-visible, #radio-menu :is(button,input,a):focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+        @media (max-width:560px),(max-height:490px) {
+            .radio-header { padding:12px 14px; } .radio-header h2 { font-size:1.5rem; } .radio-header p { display:none; }
+            .radio-tools,.radio-results,.radio-footer { padding-inline:12px; }
+        }
+        @media (prefers-reduced-motion:reduce) { #radio-menu .menu-content { transition:none; } }
         #fullscreen-hint { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); background-color: rgba(0,0,0,0.4); padding: 8px 15px; border-radius: 12px; color: #f0f0f0; text-shadow: 1px 1px 3px rgba(0,0,0,0.5); opacity: 0; transition: opacity 1s ease-out; z-index: 25; pointer-events: none; }
         #fullscreen-hint.visible { opacity: 1; }
         #exit-fullscreen-menu { z-index: 1002; }
@@ -1158,18 +1193,20 @@
             <div id="note-settings-btn" title="Edit note style"><i class="fa-solid fa-cog"></i></div>
         </div>
 
-        <div id="music-widget" class="draggable-item widget no-station" title="Double-click to select radio">
+        <div id="music-widget" class="draggable-item widget no-station">
             <div id="music-info-container">
-                <div id="music-album-art"></div>
+                <div id="music-album-art" class="radio-logo" aria-hidden="true"></div>
                 <div id="music-details">
-                    <div id="music-title">No Station Loaded</div>
-                    <div id="music-artist">Double click to select</div>
+                    <div class="radio-kicker">INTERNET RADIO</div>
+                    <div id="music-title">Radio</div>
+                    <div id="music-artist" role="status">Find a station</div>
                 </div>
             </div>
             <div id="music-controls">
-                <i id="music-prev" class="fa-solid fa-backward-step"></i>
-                <i id="music-play-pause" class="fa-solid fa-play"></i>
-                <i id="music-next" class="fa-solid fa-forward-step"></i>
+                <button id="music-prev" class="radio-skip" type="button" aria-label="Previous station">‹</button>
+                <button id="music-play-pause" type="button" aria-label="Play"><span aria-hidden="true">▶</span></button>
+                <button id="music-next" class="radio-skip" type="button" aria-label="Next station">›</button>
+                <button id="music-browse" type="button" aria-haspopup="dialog">Stations <span aria-hidden="true">☷</span></button>
             </div>
         </div>
         <div id="gif-widget" class="draggable-item" title="Click to add GIF | Double-click to choose">
@@ -1273,7 +1310,7 @@
                     <h3>Widget Visibility</h3>
                     <div class="setting-toggle"><label for="toggle-stock-widget">Stock Widget</label><input type="checkbox" id="toggle-stock-widget"></div>
                     <div class="setting-toggle"><label for="toggle-note-widget">Note Widget</label><input type="checkbox" id="toggle-note-widget"></div>
-                    <div class="setting-toggle"><label for="toggle-music-widget">Music Widget</label><input type="checkbox" id="toggle-music-widget"></div>
+                    <div class="setting-toggle"><label for="toggle-music-widget">Radio Widget</label><input type="checkbox" id="toggle-music-widget"></div>
                     <div class="setting-toggle"><label for="toggle-gif-widget">GIF Widget</label><input type="checkbox" id="toggle-gif-widget"></div>
                     <div class="setting-toggle"><label for="toggle-webcam-widget">Rear Seat Cam</label><input type="checkbox" id="toggle-webcam-widget"></div>
                     <div class="setting-toggle"><label for="toggle-taxi-widget">Taxi Meter</label><input type="checkbox" id="toggle-taxi-widget"></div>
@@ -1331,7 +1368,31 @@
     </div>
     <div id="stock-editor-menu"><div class="menu-content"><button id="close-stock-editor-btn">×</button><h2>Edit Stock Symbols</h2><p>Enter up to 7 stock symbols, separated by commas.</p><input type="text" id="stock-symbols-input" placeholder="TSLA, GOOGL, AKBA..."><div class="stock-flash-toggle"><label for="stock-flash-checkbox">Stock Flash 🎉</label><input type="checkbox" id="stock-flash-checkbox"></div><button id="save-stocks-btn">Save and Update</button></div></div>
     <div id="note-editor-menu"><div class="menu-content"><button id="close-note-editor-btn">×</button><h2>Edit Note Style</h2><div class="settings-section"><label for="note-font-select">Font Family</label><select id="note-font-select"><option value="'Roboto', sans-serif">Roboto (Default)</option><option value="'Lora', serif">Lora</option><option value="'Inter', sans-serif">Inter</option><option value="'Source Code Pro', monospace">Source Code Pro</option></select></div><div class="settings-section"><label for="note-font-size-input">Font Size (px)</label><input type="text" id="note-font-size-input" inputmode="numeric" pattern="[0-9]*" value="16"></div></div></div>
-    <div id="radio-menu"><div class="menu-content"><button id="close-radio-btn">×</button><h2>Select a Radio Station</h2><div id="radio-channel-list"></div></div></div>
+    <div id="radio-menu">
+        <section class="menu-content" role="dialog" aria-modal="true" aria-labelledby="radio-heading">
+            <header class="radio-header">
+                <div class="radio-kicker">MEDIA / LIVE</div>
+                <h2 id="radio-heading">Radio</h2>
+                <p>Find your frequency.</p>
+                <button id="close-radio-btn" type="button" aria-label="Close station picker">×</button>
+            </header>
+            <div class="radio-tools">
+                <div id="radio-filters" role="group" aria-label="Station collection">
+                    <button type="button" data-scope="norway" aria-pressed="true">Norway</button>
+                    <button type="button" data-scope="world" aria-pressed="false">Worldwide</button>
+                    <button type="button" data-scope="favorites" aria-pressed="false">★ Favorites</button>
+                </div>
+                <input id="radio-search" type="search" aria-label="Search stations" placeholder="Search stations…" maxlength="80" autocomplete="off">
+            </div>
+            <div class="radio-results">
+                <p id="radio-status" role="status" aria-live="polite"></p>
+                <button id="radio-retry" type="button" hidden>Try again</button>
+                <div id="radio-channel-list"></div>
+                <button id="radio-more" type="button" hidden>Load more stations</button>
+            </div>
+            <footer class="radio-footer"><a href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">Powered by Radio Browser ↗</a></footer>
+        </section>
+    </div>
     <div id="gif-chooser-menu"><div class="menu-content"><button id="close-gif-chooser-btn">×</button><h2>Choose a GIF</h2><div id="gif-choices"></div><button id="browse-gifs-btn"><i class="fa-solid fa-magnifying-glass"></i> Browse GIFs</button><button id="add-new-gif-btn"><i class="fa-solid fa-plus"></i> Add from Phone</button></div></div>
     <div id="media-browser-menu">
         <div class="menu-content">
@@ -4824,103 +4885,351 @@
                     });
                     applyNoteStyle();
 
-                    // Music Widget
-                    const radioPlayer = {
-                        stations: [
-                            { name: 'Lofi Girl', genre: 'Beats to relax/study to', streamUrl: 'https://play.streamafrica.net/lofiradio' },
-                            { name: 'SomaFM: Groove Salad', genre: 'Ambient Downtempo', streamUrl: 'https://ice1.somafm.com/groovesalad-128-mp3' },
-                            { name: 'SomaFM: Underground 80s', genre: 'Early 80s UK Synthpop', streamUrl: 'https://ice2.somafm.com/u80s-128-mp3' },
-                            { name: 'Phonk', genre: 'Classic & Modern Phonk', streamUrl: 'https://stream.laut.fm/phonk' },
-                            { name: 'SomaFM: Vaporwaves', genre: 'Hypnagogic Retro', streamUrl: 'https://ice1.somafm.com/vaporwaves-128-mp3' }
-                        ],
-                        currentStationIndex: -1,
-                        currentArtworkUrl: '',
-                        audio: document.getElementById('audio-player'),
-                        elements: {
-                            widget: document.getElementById('music-widget'),
-                            art: document.getElementById('music-album-art'),
-                            title: document.getElementById('music-title'),
-                            artist: document.getElementById('music-artist'),
-                            playPause: document.getElementById('music-play-pause'),
-                            next: document.getElementById('music-next'),
-                            prev: document.getElementById('music-prev'),
-                            radioMenu: document.getElementById('radio-menu'),
-                            closeRadioBtn: document.getElementById('close-radio-btn'),
-                            radioChannelList: document.getElementById('radio-channel-list')
-                        },
-                        init() {
-                            this.elements.widget.addEventListener('dblclick', (e) => { if (e.target.closest('#music-controls')) return; this.openRadioMenu(); });
-                            this.elements.closeRadioBtn.addEventListener('click', () => this.elements.radioMenu.classList.remove('visible'));
-                            this.elements.playPause.addEventListener('click', () => this.togglePlay());
-                            this.elements.next.addEventListener('click', () => this.playNext());
-                            this.elements.prev.addEventListener('click', () => this.playPrev());
-                            this.audio.addEventListener('play', () => this.updatePlayState(true));
-                            this.audio.addEventListener('pause', () => this.updatePlayState(false));
-                            this.elements.art.style.backgroundImage = 'none';
-                            this.elements.art.innerHTML = '<i class="fa-solid fa-headphones"></i>';
-                            this.setupMediaSession();
-                        },
-                        updateAlbumArt(artUrl) {
-                            if (artUrl) this.currentArtworkUrl = artUrl;
-                            // Don't show wallpaper in music widget - keep default music icon
-                            this.elements.art.innerHTML = '<i class="fa-solid fa-headphones"></i>';
-                            this.elements.art.style.backgroundImage = 'none';
-                            // Still send artwork to media session API for system controls
-                            if (this.currentStationIndex !== -1 && 'mediaSession' in navigator) {
-                                const station = this.stations[this.currentStationIndex];
-                                navigator.mediaSession.metadata = new MediaMetadata({
-                                    title: station.name,
-                                    artist: station.genre,
-                                    artwork: [{ src: this.currentArtworkUrl, sizes: '512x512', type: 'image/jpeg' }]
-                                });
-                            }
-                        },
-                        updatePlayState(isPlaying) { this.elements.playPause.className = `fa-solid ${isPlaying ? 'fa-pause' : 'fa-play'}`; },
-                        togglePlay() { if (this.currentStationIndex !== -1) this.audio.paused ? this.audio.play() : this.audio.pause(); },
-                        playNext() { this.loadStation((this.currentStationIndex + 1) % this.stations.length); },
-                        playPrev() { this.loadStation((this.currentStationIndex - 1 + this.stations.length) % this.stations.length); },
-                        loadStation(index) {
-                            if (this.currentStationIndex === index && !this.audio.paused) return;
-                            this.currentStationIndex = index;
-                            const station = this.stations[index];
-                            this.elements.widget.classList.remove('no-station');
-                            this.elements.title.textContent = station.name;
-                            this.elements.artist.textContent = station.genre;
-                            this.audio.src = station.streamUrl;
-                            this.audio.play().catch(e => console.error("Audio play failed:", e));
-                            this.updateAlbumArt(); 
-                        },
-                        openRadioMenu() {
-                            this.elements.radioChannelList.innerHTML = '';
-                            this.stations.forEach((station, index) => {
-                                const item = document.createElement('div');
-                                item.className = 'radio-channel-item';
-                                item.innerHTML = `<div class="name">${station.name}</div><div class="genre">${station.genre}</div>`;
-                                item.onclick = () => { this.loadStation(index); this.elements.radioMenu.classList.remove('visible'); };
-                                this.elements.radioChannelList.appendChild(item);
-                            });
-                            this.elements.radioMenu.classList.add('visible');
-                        },
-                        reset() {
-                            this.audio.pause(); this.audio.src = ''; this.currentStationIndex = -1;
-                            this.elements.widget.classList.add('no-station');
-                            this.elements.title.textContent = 'No Station Loaded'; this.elements.artist.textContent = 'Double click to select';
-                            this.elements.art.style.backgroundImage = 'none';
-                            this.elements.art.innerHTML = '<i class="fa-solid fa-headphones"></i>';
-                            this.updatePlayState(false);
-                            if (navigator.mediaSession) navigator.mediaSession.metadata = null;
-                        },
-                        setupMediaSession() {
-                            if (!('mediaSession' in navigator)) return;
-                            navigator.mediaSession.setActionHandler('play', () => this.togglePlay());
-                            navigator.mediaSession.setActionHandler('pause', () => this.togglePlay());
-                            navigator.mediaSession.setActionHandler('nexttrack', () => this.playNext());
-                            navigator.mediaSession.setActionHandler('previoustrack', () => this.playPrev());
+                    // Radio Browser entries are untrusted metadata. Render names as text and accept only HTTPS media.
+                    const radioPlayer = (() => {
+                        const byId = id => document.getElementById(id);
+                        const el = { widget: byId('music-widget'), art: byId('music-album-art'), title: byId('music-title'),
+                            status: byId('music-artist'), play: byId('music-play-pause'), prev: byId('music-prev'),
+                            next: byId('music-next'), browse: byId('music-browse'), menu: byId('radio-menu'),
+                            close: byId('close-radio-btn'), filters: byId('radio-filters'), search: byId('radio-search'),
+                            summary: byId('radio-status'), list: byId('radio-channel-list'), retry: byId('radio-retry'),
+                            more: byId('radio-more'), audio: byId('audio-player') };
+                        const baseUrls = ['https://de1.api.radio-browser.info', 'https://fi1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
+                        const pageSize = 36;
+                        const savedKey = 'lockscreenRadioFavorites_v1', lastKey = 'lockscreenRadioLast_v1';
+                        const nativeHls = !!el.audio.canPlayType('application/vnd.apple.mpegurl');
+                        const read = (key, fallback) => {
+                            try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
+                        };
+                        const save = (key, value) => {
+                            try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* storage disabled */ }
+                        };
+                        function https(value) {
+                            try {
+                                const url = new URL(value);
+                                return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+                            } catch (_) { return ''; }
                         }
-                    };
+                        function normalize(raw) {
+                            if (!raw || typeof raw.name !== 'string' || typeof raw.stationuuid !== 'string'
+                                || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(raw.stationuuid)) return null;
+                            const stream = https(raw.url_resolved) || https(raw.url);
+                            const alternate = https(raw.url);
+                            const name = raw.name.trim().slice(0, 100);
+                            if (!name || !stream || (!nativeHls && (Number(raw.hls) === 1 || /\.m3u8(?:[?#]|$)/i.test(stream)))) return null;
+                            return { stationuuid: raw.stationuuid, name, url_resolved: stream, url: alternate,
+                                favicon: https(raw.favicon), countrycode: typeof raw.countrycode === 'string' ? raw.countrycode.slice(0, 2) : '',
+                                tags: typeof raw.tags === 'string' ? raw.tags.slice(0, 180) : '', hls: Number(raw.hls) };
+                        }
+                        const savedFavorites = read(savedKey, []);
+                        let favorites = Array.isArray(savedFavorites) ? savedFavorites.map(normalize).filter(Boolean).slice(0, 100) : [];
+                        let current = normalize(read(lastKey, null)), queue = current ? [current] : [];
+                        let catalog = [], scope = 'norway', query = '', offset = 0, hasMore = false;
+                        let busy = false, lookupFailed = false, generation = 0, debounce, request, preferredMirror;
+                        let audioGeneration = 0, streamTimer, candidates = [], streamIndex = 0, pending = false, failed = false;
+                        const cache = new Map();
+                        const make = (tag, cls, label) => {
+                            const node = document.createElement(tag);
+                            if (cls) node.className = cls;
+                            if (label) node.textContent = label;
+                            return node;
+                        };
+                        const details = station => [station.countrycode, station.tags.split(',').map(t => t.trim()).filter(Boolean).slice(0, 2).join(' · ')].filter(Boolean).join(' / ') || 'Internet radio';
+                        function logo(node, station) {
+                            node.replaceChildren(make('span', '', station ? station.name.split(/\s+/).slice(0, 2).map(s => s[0]).join('').toUpperCase() : 'FM'));
+                            if (!station?.favicon) return;
+                            const image = make('img');
+                            image.alt = '';
+                            image.referrerPolicy = 'no-referrer';
+                            image.decoding = 'async';
+                            image.draggable = false;
+                            image.loading = node === el.art ? 'eager' : 'lazy';
+                            image.style.visibility = 'hidden';
+                            image.addEventListener('load', () => { image.style.visibility = 'visible'; }, { once: true });
+                            image.addEventListener('error', () => image.remove(), { once: true });
+                            image.src = station.favicon;
+                            node.append(image);
+                        }
+                        function visibleStations() {
+                            if (scope !== 'favorites') return catalog;
+                            const needle = query.toLocaleLowerCase();
+                            return favorites.filter(st => [st.name, st.tags, st.countrycode].some(s => s.toLocaleLowerCase().includes(needle)));
+                        }
+                        function updatePlayback(message) {
+                            const playing = !el.audio.paused && !failed;
+                            el.play.firstElementChild.textContent = playing || pending ? 'Ⅱ' : '▶';
+                            el.play.setAttribute('aria-label', playing || pending ? 'Pause' : 'Play');
+                            el.status.textContent = message || (current ? (playing ? '● Live now' : 'Paused') : 'Find a station');
+                            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = current ? (playing ? 'playing' : 'paused') : 'none';
+                        }
+                        function renderCurrent() {
+                            el.widget.classList.toggle('no-station', !current);
+                            el.title.textContent = current?.name || 'Radio';
+                            logo(el.art, current);
+                            el.prev.disabled = el.next.disabled = queue.length < 2;
+                            if ('mediaSession' in navigator && typeof MediaMetadata === 'function') {
+                                navigator.mediaSession.metadata = current ? new MediaMetadata({
+                                    title: current.name, artist: 'Internet Radio',
+                                    artwork: current.favicon ? [{ src: current.favicon }] : []
+                                }) : null;
+                            }
+                        }
+                        function renderStatus() {
+                            const count = visibleStations().length;
+                            el.list.setAttribute('aria-busy', String(busy));
+                            el.summary.textContent = busy ? (count ? 'Loading more stations…' : 'Finding stations…')
+                                : lookupFailed ? (count ? 'Could not load more stations.' : 'Radio Browser is not responding.')
+                                : !count ? (scope === 'favorites' && !query ? 'Tap a star to save a station here.' : 'No playable stations found.')
+                                : count + (count === 1 ? ' station' : ' stations') + (current ? ' · Playing selection: ' + current.name : '');
+                            el.retry.hidden = !lookupFailed;
+                            el.more.hidden = !hasMore || scope === 'favorites' || lookupFailed;
+                            el.more.disabled = busy;
+                        }
+                        function renderResults() {
+                            const oldFocus = document.activeElement?.dataset.stationControl;
+                            const cards = visibleStations().map(station => {
+                                const { stationuuid: id } = station;
+                                const card = make('div', 'radio-card');
+                                card.dataset.current = String(current?.stationuuid === id);
+                                const tune = make('button', 'radio-tune');
+                                tune.type = 'button';
+                                tune.dataset.stationControl = 'tune-' + id;
+                                tune.setAttribute('aria-current', card.dataset.current);
+                                tune.setAttribute('aria-label', 'Play ' + station.name);
+                                const art = make('span', 'radio-logo');
+                                art.setAttribute('aria-hidden', 'true');
+                                logo(art, station);
+                                const words = make('span', 'radio-card-text');
+                                words.append(make('strong', '', station.name), make('small', '', details(station)));
+                                tune.append(art, words);
+                                tune.onclick = () => { tuneStation(station, visibleStations()); closeMenu(); };
+                                const star = make('button', 'radio-star');
+                                star.type = 'button';
+                                star.dataset.stationControl = 'star-' + id;
+                                const updateStar = () => {
+                                    const added = favorites.some(f => f.stationuuid === id);
+                                    star.textContent = added ? '★' : '☆';
+                                    star.setAttribute('aria-label', 'Favorite ' + station.name);
+                                    star.setAttribute('aria-pressed', String(added));
+                                };
+                                updateStar();
+                                star.onclick = () => {
+                                    favorites = favorites.some(f => f.stationuuid === id)
+                                        ? favorites.filter(f => f.stationuuid !== id) : [station, ...favorites].slice(0, 100);
+                                    save(savedKey, favorites);
+                                    if (scope === 'favorites') renderResults(); else updateStar();
+                                };
+                                card.append(tune, star);
+                                return card;
+                            });
+                            el.list.replaceChildren(...cards);
+                            renderStatus();
+                            if (oldFocus) (el.list.querySelector('[data-station-control="' + oldFocus + '"]') || el.search).focus({ preventScroll: true });
+                        }
+                        async function fromMirrors(path, outerSignal) {
+                            const order = preferredMirror
+                                ? [preferredMirror, ...baseUrls.filter(base => base !== preferredMirror)]
+                                : [...baseUrls].sort(() => Math.random() - .5);
+                            for (const base of order) {
+                                if (outerSignal?.aborted) break;
+                                const controller = new AbortController();
+                                const cancel = () => controller.abort();
+                                outerSignal?.addEventListener('abort', cancel, { once: true });
+                                const limit = setTimeout(cancel, 4500);
+                                try {
+                                    const res = await fetch(base + path, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+                                    if (!res.ok) continue;
+                                    const data = await res.json();
+                                    if (!Array.isArray(data)) continue;
+                                    preferredMirror = base;
+                                    return data;
+                                } catch (_) { /* try another mirror */ }
+                                finally { clearTimeout(limit); outerSignal?.removeEventListener('abort', cancel); }
+                            }
+                            throw new Error('Station directory unavailable');
+                        }
+                        async function fetchPage(append) {
+                            if (scope === 'favorites') return;
+                            const serial = ++generation;
+                            request?.abort();
+                            request = new AbortController();
+                            const params = new URLSearchParams({ hidebroken: 'true', order: 'clickcount', reverse: 'true',
+                                limit: String(pageSize), offset: String(append ? offset : 0) });
+                            if (scope === 'norway') params.set('countrycode', 'NO');
+                            if (query) params.set('name', query);
+                            const key = params.toString();
+                            busy = true;
+                            lookupFailed = false;
+                            renderStatus();
+                            try {
+                                const entry = cache.get(key);
+                                const rows = entry && Date.now() - entry.at < 300000 ? entry.rows
+                                    : await fromMirrors('/json/stations/search?' + key, request.signal);
+                                if (serial !== generation) return;
+                                if (cache.size >= 24) cache.delete(cache.keys().next().value);
+                                cache.set(key, { rows, at: Date.now() });
+                                const items = append ? [...catalog] : [];
+                                const byName = new Map(items.map((s, i) => [s.name.toLowerCase() + '|' + s.countrycode, i]));
+                                for (const raw of rows) {
+                                    const st = normalize(raw);
+                                    if (!st) continue;
+                                    const nameKey = st.name.toLowerCase() + '|' + st.countrycode;
+                                    if (byName.has(nameKey)) {
+                                        const i = byName.get(nameKey);
+                                        if (!items[i].favicon && st.favicon) items[i] = { ...items[i], favicon: st.favicon };
+                                    } else {
+                                        byName.set(nameKey, items.length);
+                                        items.push(st);
+                                    }
+                                }
+                                catalog = items;
+                                offset = (append ? offset : 0) + rows.length;
+                                hasMore = rows.length === pageSize && offset < 360;
+                            } catch (_) {
+                                if (serial !== generation) return;
+                                lookupFailed = true;
+                            }
+                            if (serial === generation) { busy = false; renderResults(); }
+                        }
+                        function refresh(delay = 0) {
+                            clearTimeout(debounce);
+                            generation++;
+                            request?.abort();
+                            catalog = [];
+                            offset = 0;
+                            hasMore = false;
+                            lookupFailed = false;
+                            busy = scope !== 'favorites';
+                            el.menu.querySelector('.radio-results').scrollTop = 0;
+                            renderResults();
+                            if (scope !== 'favorites') debounce = setTimeout(() => fetchPage(false), delay);
+                        }
+                        function openMenu() {
+                            if (el.menu.classList.contains('visible')) return;
+                            el.menu.classList.add('visible');
+                            el.close.focus({ preventScroll: true });
+                            refresh();
+                        }
+                        function closeMenu() {
+                            if (!el.menu.classList.contains('visible')) return;
+                            clearTimeout(debounce);
+                            generation++;
+                            request?.abort();
+                            el.menu.classList.remove('visible');
+                            el.browse.focus({ preventScroll: true });
+                        }
+                        function playStream() {
+                            const serial = ++audioGeneration;
+                            pending = true;
+                            failed = false;
+                            clearTimeout(streamTimer);
+                            updatePlayback('Connecting…');
+                            if (el.audio.src !== candidates[streamIndex]) el.audio.src = candidates[streamIndex];
+                            streamTimer = setTimeout(() => { if (serial === audioGeneration) failStream(); }, 12000);
+                            el.audio.play().catch(error => {
+                                if (serial !== audioGeneration || !pending) return;
+                                if (error.name === 'NotAllowedError') {
+                                    clearTimeout(streamTimer);
+                                    pending = false;
+                                    updatePlayback('Tap play to start');
+                                } else if (error.name !== 'AbortError') failStream();
+                            });
+                        }
+                        function failStream() {
+                            if (!current || failed || (!pending && el.audio.paused && !el.audio.error)) return;
+                            clearTimeout(streamTimer);
+                            if (++streamIndex < candidates.length) { playStream(); return; }
+                            audioGeneration++;
+                            failed = true;
+                            pending = false;
+                            el.audio.pause();
+                            el.audio.removeAttribute('src');
+                            el.audio.load();
+                            updatePlayback('Stream unavailable · tap play to retry');
+                        }
+                        function start() {
+                            if (!current || pending || (!el.audio.paused && !failed)) return;
+                            candidates = [...new Set([current.url_resolved, current.url].filter(Boolean))];
+                            streamIndex = 0;
+                            playStream();
+                        }
+                        function pause() {
+                            audioGeneration++;
+                            pending = false;
+                            clearTimeout(streamTimer);
+                            el.audio.pause();
+                            updatePlayback();
+                        }
+                        function tuneStation(station, stations) {
+                            if (current?.stationuuid !== station.stationuuid) {
+                                pause();
+                                el.audio.removeAttribute('src');
+                                el.audio.load();
+                                current = station;
+                            }
+                            queue = [...stations];
+                            save(lastKey, current);
+                            renderCurrent();
+                            start();
+                            // Count deliberate selections, not restoration of the previous station.
+                            if (preferredMirror) {
+                                fetch(preferredMirror + '/json/url/' + station.stationuuid, { credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => {});
+                            }
+                        }
+                        function skip(direction) {
+                            if (queue.length < 2) return;
+                            const index = queue.findIndex(s => s.stationuuid === current?.stationuuid);
+                            tuneStation(queue[(index + direction + queue.length) % queue.length], queue);
+                        }
+                        function reset() {
+                            pause();
+                            current = null;
+                            queue = [];
+                            failed = false;
+                            el.audio.removeAttribute('src');
+                            el.audio.load();
+                            save(lastKey, null);
+                            renderCurrent();
+                            updatePlayback();
+                        }
+                        el.browse.onclick = openMenu;
+                        el.widget.addEventListener('dblclick', e => { if (!e.target.closest('#music-controls')) openMenu(); });
+                        el.close.onclick = closeMenu;
+                        el.menu.addEventListener('click', e => { if (e.target === el.menu) closeMenu(); });
+                        el.menu.addEventListener('keydown', e => {
+                            if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); return; }
+                            if (e.key !== 'Tab') return;
+                            const focus = [...el.menu.querySelectorAll('button:not(:disabled),input,a')].filter(n => n.getClientRects().length);
+                            if (e.shiftKey && document.activeElement === focus[0]) { e.preventDefault(); focus.at(-1)?.focus(); }
+                            else if (!e.shiftKey && document.activeElement === focus.at(-1)) { e.preventDefault(); focus[0]?.focus(); }
+                        });
+                        el.filters.onclick = e => {
+                            const target = e.target.closest('button[data-scope]');
+                            if (!target || target.dataset.scope === scope) return;
+                            scope = target.dataset.scope;
+                            for (const b of el.filters.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === target));
+                            refresh();
+                        };
+                        el.search.addEventListener('input', () => { query = el.search.value.trim(); refresh(300); });
+                        el.retry.onclick = () => fetchPage(offset > 0);
+                        el.more.onclick = () => { if (!busy) fetchPage(true); };
+                        el.play.onclick = () => pending || !el.audio.paused ? pause() : start();
+                        el.prev.onclick = () => skip(-1);
+                        el.next.onclick = () => skip(1);
+                        el.audio.addEventListener('playing', () => { clearTimeout(streamTimer); pending = false; updatePlayback(); });
+                        el.audio.addEventListener('pause', () => { if (!pending && !failed) updatePlayback(); });
+                        el.audio.addEventListener('waiting', () => { if (current && !el.audio.paused && !failed) updatePlayback('Buffering…'); });
+                        el.audio.addEventListener('error', failStream);
+                        if ('mediaSession' in navigator) {
+                            for (const [action, handler] of Object.entries({ play: start, pause, nexttrack: () => skip(1), previoustrack: () => skip(-1) })) {
+                                try { navigator.mediaSession.setActionHandler(action, handler); } catch (_) { /* optional platform control */ }
+                            }
+                        }
+                        renderCurrent();
+                        updatePlayback(current ? 'Ready to play' : '');
+                        return { reset };
+                    })();
                     window.radioPlayer = radioPlayer;
-                    radioPlayer.init();
-
                     // GIF Widget
                     const gifWidget = document.getElementById('gif-widget');
                     const gifDisplay = document.getElementById('gif-display');
@@ -7711,26 +8020,6 @@
                     checkStockFlashTrigger(); setInterval(checkStockFlashTrigger, 60 * 1000);
                 })();
                 
-                function generateSquareArt(image, callback) {
-                    const canvas = document.createElement('canvas');
-                    const ctx = canvas.getContext('2d');
-                    const size = 512;
-                    canvas.width = canvas.height = size;
-                    const srcWidth = image.naturalWidth;
-                    const srcHeight = image.naturalHeight;
-                    const srcRatio = srcWidth / srcHeight;
-                    let sx = 0, sy = 0, sWidth = srcWidth, sHeight = srcHeight;
-                    if (srcRatio > 1) {
-                        sWidth = srcHeight;
-                        sx = (srcWidth - srcHeight) / 2;
-                    } else {
-                        sHeight = srcWidth;
-                        sy = (srcHeight - srcWidth) / 2;
-                    }
-                    ctx.drawImage(image, sx, sy, sWidth, sHeight, 0, 0, size, size);
-                    callback(canvas.toDataURL('image/jpeg'));
-                }
-
                 const getWps = () => JSON.parse(localStorage.getItem('lockscreenWallpapers_v2')) || [initialWallpaper];
                 const saveWps = (wps) => localStorage.setItem('lockscreenWallpapers_v2', JSON.stringify(wps));
                 // Offline: keep the saved wallpapers (and the one showing) in the cache sw.js serves images from.
@@ -7762,9 +8051,6 @@
                     currentWallpaperImg.src = wpObj.url;
                     currentWallpaperImg.onload = () => {
                         wallpaperReady = true;
-                        generateSquareArt(currentWallpaperImg, (artUrl) => {
-                            window.radioPlayer.updateAlbumArt(artUrl);
-                        });
                     };
                     currentWallpaperImg.onerror = () => {
                         wallpaperReady = false;
