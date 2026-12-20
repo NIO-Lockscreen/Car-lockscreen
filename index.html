@@ -4537,6 +4537,7 @@
             // Each QR session gets its own ntfy "topic" (no bin/bucket to pre-create).
             // Intentionally a quick, unsecured fix: topic names are derived from the
             // session id, so anyone who knows a live session id could read/write it.
+            // Legacy link-only mode and video still use ntfy; paired images use Vercel.
             const RELAY_TOPIC_PREFIX = 'nio-carlock-9f3a2b-';
             const relayTopic = (session) => `${RELAY_TOPIC_PREFIX}${session}`.replace(/[^a-zA-Z0-9_-]/g, '');
             const newVideoSession = () => {
@@ -4544,6 +4545,56 @@
                 try { rnd = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join(''); }
                 catch (e) { rnd = Math.random().toString(16).slice(2, 10) + Date.now().toString(16); }
                 return `video_session_${rnd}`;
+            };
+
+            const mediaEndpoint = '/api/car-media';
+            const mediaTypes = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+                'image/avif': 'avif', 'image/gif': 'gif' };
+            const mediaRequest = async (body) => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 8000);
+                try {
+                    const res = await fetch(mediaEndpoint, { method: 'POST', cache: 'no-store',
+                        signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                    if (!res.ok) throw new Error('File upload storage is unavailable.');
+                    return await res.json();
+                } finally { clearTimeout(timer); }
+            };
+            const newMediaId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                b => b.toString(16).padStart(2, '0')).join('');
+            const mediaDeviceSecret = () => {
+                const key = 'carMediaDeviceSecret_v1';
+                let secret = localStorage.getItem(key);
+                if (!/^[a-f0-9]{32}$/.test(secret || '')) {
+                    secret = newMediaId();
+                    localStorage.setItem(key, secret);
+                }
+                return secret;
+            };
+            const isBlobImage = (url) => {
+                try {
+                    const parsed = new URL(url);
+                    return parsed.protocol === 'https:' && /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i.test(parsed.hostname)
+                        && parsed.pathname.startsWith('/car-media/');
+                } catch { return false; }
+            };
+            const loadMediaPreview = (url) => new Promise((resolve, reject) => {
+                const img = new Image();
+                const timer = setTimeout(() => reject(new Error('The car could not load that image. Try again.')), 10000);
+                img.onload = () => { clearTimeout(timer); resolve(); };
+                img.onerror = () => { clearTimeout(timer); reject(new Error('The car could not open this image.')); };
+                img.src = url;
+            });
+            let retentionQueue = Promise.resolve();
+            const keepActiveMedia = (kind, url) => {
+                retentionQueue = retentionQueue.then(async () => {
+                    const key = 'carMediaActive_' + kind;
+                    const previous = localStorage.getItem(key);
+                    if (previous === url) return;
+                    const result = await mediaRequest({ action: 'retain', deviceSecret: mediaDeviceSecret(), kind, url, previous });
+                    localStorage.setItem(key, url);
+                    if (!result.retired) console.warn('Could not set expiration on the previous car image.');
+                }).catch(() => console.warn('The new image is cached, but cloud retention could not be confirmed.'));
             };
 
             // Classifies a pasted link. YouTube links -> { kind: 'youtube' } (shown in YouTube's embedded
@@ -4603,7 +4654,6 @@
             }
 
             function handlePhoneUpload(session) {
-                const IMGBB_API_KEY = '4418969a1a33c4e2ea690d835d915e52';
                 const fileInput = document.getElementById('file-input');
                 const urlInput = document.getElementById('phone-url-input');
                 const urlSubmitBtn = document.getElementById('phone-url-submit');
@@ -4632,14 +4682,63 @@
                     urlSubmitBtn.textContent = 'Play on car screen';
                 }
                 const sendUrlToLockscreen = (imageUrl) => {
-                    statusElem.textContent = isVideoSession ? 'Sending to car...' : 'Sending to PC...';
+                    statusElem.textContent = 'Sending to car…';
                     fileInput.disabled = true; urlInput.disabled = true; urlSubmitBtn.disabled = true;
                     uploadLabel.style.backgroundColor = '#555';
-                    fetch(`https://ntfy.sh/${relayTopic(session)}`, { method: 'POST', body: imageUrl })
-                    .then(r => { if (!r.ok) throw new Error('Failed to update PC.'); statusElem.textContent = 'Success! You can close this window.'; })
+                    const delivery = canUpload && !isVideoSession
+                        ? mediaRequest({ action: 'send', proof, url: imageUrl })
+                        : fetch(`https://ntfy.sh/${relayTopic(session)}`, { method: 'POST', body: imageUrl }).then(r => {
+                            if (!r.ok) throw new Error('Could not send the link to the car.');
+                        });
+                    delivery.then(() => { statusElem.textContent = 'Success! You can close this window.'; })
                     .catch(e => { statusElem.textContent = `Error: ${e.message}`; fileInput.disabled = false; urlInput.disabled = false; urlSubmitBtn.disabled = false; uploadLabel.style.backgroundColor = '#34c759'; });
                 };
-                fileInput.addEventListener('change', (e) => { const file = e.target.files[0]; if (!file) return; if (isGifSession && file.type !== 'image/gif') { statusElem.textContent = 'That file is not a GIF. Pick a .gif file.'; return; } statusElem.textContent = 'Uploading to ImgBB...'; const formData = new FormData(); formData.append('key', IMGBB_API_KEY); formData.append('image', file); fetch('https://api.imgbb.com/1/upload', { method: 'POST', body: formData }).then(response => response.json()).then(data => { if (data.success) { sendUrlToLockscreen(data.data.url); } else { throw new Error(data.error.message || 'ImgBB upload failed.'); } }).catch(error => { statusElem.textContent = `Error: ${error.message}`; }); });
+                const proof = new URLSearchParams(window.location.hash.slice(1)).get('proof');
+                let pair;
+                try {
+                    if (proof) pair = JSON.parse(atob(proof.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+                } catch { /* An invalid or missing proof does not prevent pasting a link. */ }
+                const canUpload = pair?.session === session && pair.kind === (isGifSession ? 'gif' : 'wallpaper');
+                if (!isVideoSession && !canUpload) {
+                    fileInput.disabled = true;
+                    uploadLabel.style.display = 'none';
+                    document.querySelector('#phone-upload-container .separator-text').style.display = 'none';
+                    statusElem.textContent = 'Scan a fresh QR code for file uploads, or paste a direct link below.';
+                }
+                fileInput.addEventListener('change', async () => {
+                    const file = fileInput.files[0];
+                    if (!file || !canUpload || isVideoSession) return;
+                    const ext = mediaTypes[file.type];
+                    if (!ext || (ext === 'gif') !== isGifSession) {
+                        statusElem.textContent = isGifSession ? 'Pick a GIF file.' : 'Pick a JPG, PNG, WebP or AVIF image. On iPhone, save a screenshot if the original is HEIC.';
+                        fileInput.value = '';
+                        return;
+                    }
+                    if (file.size === 0 || file.size > 20 * 1024 * 1024 || pair.expires <= Date.now()) {
+                        statusElem.textContent = pair.expires <= Date.now() ? 'QR expired. Scan a new code.' : 'Pick an image under 20 MB.';
+                        fileInput.value = '';
+                        return;
+                    }
+                    fileInput.disabled = true;
+                    urlInput.disabled = true;
+                    urlSubmitBtn.disabled = true;
+                    statusElem.textContent = 'Uploading image…';
+                    try {
+                        const { sendFile } = await import('./media-upload.js?v=1');
+                        const path = 'car-media/' + pair.id + '/' + pair.kind + '/' + pair.session + '.' + ext;
+                        const blob = await sendFile(path, file, proof, progress => {
+                            statusElem.textContent = 'Uploading image… ' + progress.percentage + '%';
+                        });
+                        sendUrlToLockscreen(blob.url);
+                    } catch (error) {
+                        statusElem.textContent = 'Upload failed. Scan a new QR code to retry, or paste a direct image link.';
+                        fileInput.disabled = false;
+                        urlInput.disabled = false;
+                        urlSubmitBtn.disabled = false;
+                    } finally {
+                        fileInput.value = '';
+                    }
+                });
                 urlSubmitBtn.addEventListener('click', () => {
                     if (isVideoSession) {
                         const src = parseVideoSource(urlInput.value);
@@ -5314,7 +5413,7 @@
 
                     addNewGifBtn.addEventListener('click', () => {
                         gifChooserMenu.classList.remove('visible');
-                        window.startPolling(`gif_session_${Date.now()}`, 'gif');
+                        window.startPolling(null, 'gif');
                     });
 
                     gifWidget.addEventListener('click', (e) => { if (!e.target.hasMoved && !gifWidget.classList.contains('has-gif')) openGifChooser(); });
@@ -8441,47 +8540,80 @@
                     settingsMenu.classList.remove('visible');
                 });
 
-                window.startPolling = (session, type = 'wallpaper') => {
-                    if (pollingInterval) clearInterval(pollingInterval);
-                    const uploadUrl = `${window.location.href.split('?')[0]}?upload=true&session=${session}`;
+                let qrGeneration = 0;
+                const stopQr = () => {
+                    qrGeneration++;
+                    clearInterval(pollingInterval);
+                    pollingInterval = null;
+                    qrModal.style.display = 'none';
+                };
+                window.startPolling = async (session, type = 'wallpaper') => {
+                    const generation = ++qrGeneration;
+                    clearInterval(pollingInterval);
+                    const note = document.getElementById('qr-modal-note');
                     const qrCodeContainer = document.getElementById('qr-code');
                     qrCodeContainer.innerHTML = '';
-                    document.getElementById('qr-modal-note').textContent = type === 'video'
-                        ? 'Scan, then paste a YouTube link (or direct video URL) on your phone.'
-                        : type === 'gif' ? 'Scan to send a GIF from your phone.' : 'Scan to send an image URL from your phone.';
                     qrModal.style.display = 'flex';
                     qrModal.dataset.type = type;
-                    new QRCode(qrCodeContainer, { text: type === 'video' || type === 'gif' ? `${uploadUrl}&type=${type}` : uploadUrl, width: 200, height: 200 });
+                    let pairing;
+                    if (type !== 'video') {
+                        note.textContent = 'Preparing upload…';
+                        session = newMediaId();
+                        try {
+                            pairing = await mediaRequest({ action: 'pair', kind: type, deviceSecret: mediaDeviceSecret() });
+                            session = pairing.session;
+                        } catch { /* Keep direct links available even when Blob is unavailable. */ }
+                    }
+                    if (generation !== qrGeneration) return;
+                    const url = new URL(window.location.pathname, window.location.origin);
+                    url.searchParams.set('upload', 'true');
+                    url.searchParams.set('session', session);
+                    if (type !== 'wallpaper') url.searchParams.set('type', type);
+                    if (pairing) url.hash = 'proof=' + encodeURIComponent(pairing.uploadProof);
+                    note.textContent = type === 'video' ? 'Scan, then paste a YouTube or direct video link.'
+                        : pairing ? 'Scan to upload or paste a direct link.' : 'File upload is unavailable. Scan to paste a direct link.';
+                    new QRCode(qrCodeContainer, { text: url.href, width: 240, height: 240 });
 
-                    pollingInterval = setInterval(() => {
-                        // ntfy returns cached messages as newline-delimited JSON (one per line).
-                        // ?poll=1 = don't keep the connection open; since=all = include cached msgs.
-                        fetch(`https://ntfy.sh/${relayTopic(session)}/json?poll=1&since=all`, { cache: 'no-cache' })
-                            .then(r => r.text())
-                            .then(text => {
-                                let newUrl = null;
-                                text.trim().split('\n').filter(Boolean).forEach(line => {
+                    let polling = false;
+                    let lastRejected = '';
+                    pollingInterval = setInterval(async () => {
+                        if (generation !== qrGeneration || polling) return;
+                        if (pairing && pairing.expires <= Date.now()) {
+                            clearInterval(pollingInterval);
+                            note.textContent = 'QR code expired. Close and open a new one.';
+                            return;
+                        }
+                        polling = true;
+                        try {
+                            let newUrl = null;
+                            if (pairing) {
+                                newUrl = (await mediaRequest({ action: 'receive', proof: pairing.uploadProof })).url;
+                            } else {
+                                const r = await fetch(`https://ntfy.sh/${relayTopic(session)}/json?poll=1&since=all`, { cache: 'no-cache' });
+                                if (!r.ok) return;
+                                (await r.text()).trim().split('\n').filter(Boolean).forEach(line => {
                                     try {
                                         const m = JSON.parse(line);
-                                        if (m.event === 'message' && m.message) newUrl = m.message.trim();
-                                    } catch (e) { /* ignore keepalive/non-JSON lines */ }
+                                        if (m.event === 'message' && typeof m.message === 'string') newUrl = m.message.trim();
+                                    } catch { /* ignore keepalives */ }
                                 });
-                                if (newUrl) {
-                                    clearInterval(pollingInterval);
-                                    pollingInterval = null;
-                                    qrModal.style.display = 'none';
-
-                                    if (type === 'gif') {
-                                        window.addGif(newUrl);
-                                    } else if (type === 'video') {
-                                        window.videoWidget.open(newUrl);
-                                    } else {
-                                        addWallpaper(newUrl);
-                                    }
-                                }
-                            }).catch(err => { console.log("Polling... waiting for data."); });
-                    }, 2500);
-                }
+                            }
+                            if (!newUrl || newUrl === lastRejected || generation !== qrGeneration) return;
+                            if (!/^https?:\/\//i.test(newUrl)) { lastRejected = newUrl; return; }
+                            if (type !== 'video' && isBlobImage(newUrl)) {
+                                try { await loadMediaPreview(newUrl); }
+                                catch (error) { lastRejected = newUrl; note.textContent = error.message; return; }
+                            }
+                            if (generation !== qrGeneration) return;
+                            stopQr();
+                            if (type === 'gif') window.addGif(newUrl);
+                            else if (type === 'video') window.videoWidget.open(newUrl);
+                            else addWallpaper(newUrl);
+                            if (type !== 'video' && isBlobImage(newUrl)) keepActiveMedia(type, newUrl);
+                        } catch { /* Try again on the next poll. */ }
+                        finally { polling = false; }
+                    }, pairing ? 3500 : 2500);
+                };
 
                 // Easter egg: hold the YouTube QR code for a second and the car plays Rick Astley's
                 // "Never Gonna Give You Up" instead of waiting for a link from the phone.
@@ -8506,8 +8638,8 @@
                     if (e.target.hasMoved) return; // it was dragged, not tapped
                     window.startPolling(newVideoSession(), 'video');
                 });
-                document.getElementById('qr-upload-btn').addEventListener('click', () => window.startPolling(`wallpaper_session_${Date.now()}`, 'wallpaper'));
-                qrModal.addEventListener('click', (e) => { if (e.target === qrModal) { qrModal.style.display = 'none'; clearInterval(pollingInterval); } });
+                document.getElementById('qr-upload-btn').addEventListener('click', () => window.startPolling(null, 'wallpaper'));
+                qrModal.addEventListener('click', (e) => { if (e.target === qrModal) stopQr(); });
                 
                 renderWpChoices();
                 const allWps = getWps();

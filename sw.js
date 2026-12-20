@@ -5,7 +5,7 @@
 // - Wallpapers: the page keeps its saved wallpapers in WALLPAPER_CACHE; images found there are served from it.
 // Everything else (weather, stocks, radio, video, the phone relay, the phone mirror) goes straight to the network.
 // Bump STATIC_CACHE when this file changes in a way that needs the old static cache dropped.
-const STATIC_CACHE = 'lockscreen-static-v1';
+const STATIC_CACHE = 'lockscreen-static-v3';
 const WALLPAPER_CACHE = 'lockscreen-wallpapers';
 const NAV_TIMEOUT_MS = 4000;
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
