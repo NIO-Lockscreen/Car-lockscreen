@@ -1,6 +1,6 @@
 import { handleUpload } from '@vercel/blob/client';
-import { del, head, setTtl } from '@vercel/blob';
-import { issuePairing, uploadRules, retainMedia } from '../lib/car-media.mjs';
+import { del, get, head, put, setTtl } from '@vercel/blob';
+import { issuePairing, parseProof, relayPath, relayUrl, uploadRules, retainMedia } from '../lib/car-media.mjs';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -17,6 +17,18 @@ export default async function handler(req, res) {
     if (body?.action === 'pair') {
       return res.status(200).json(issuePairing(body.deviceSecret, body.kind, token));
     }
+    if (body?.action === 'send' || body?.action === 'receive') {
+      const pair = parseProof(body.proof, token);
+      const path = relayPath(pair);
+      if (body.action === 'send') {
+        const url = relayUrl(body.url, pair);
+        await put(path, JSON.stringify({ url }), { access: 'public', contentType: 'application/json',
+          allowOverwrite: true, addRandomSuffix: false, ttlDays: 1, cacheControlMaxAge: 60 });
+        return res.status(200).json({ sent: true });
+      }
+      const value = await get(path, { access: 'public', useCache: false });
+      return res.status(200).json(value?.stream ? await new Response(value.stream).json() : { url: null });
+    }
     if (body?.action === 'retain') {
       return res.status(200).json(await retainMedia(body, { head, setTtl, del }));
     }
@@ -26,7 +38,7 @@ export default async function handler(req, res) {
       onBeforeGenerateToken: async (path, proof) => uploadRules(path, proof, token)
     }));
   } catch (error) {
-    const message = /^(?:Scan a new QR code|QR code expired|Invalid pairing|That upload does not match|Not a wallpaper)/.test(error.message)
+    const message = /^(?:Scan a new QR code|QR code expired|Invalid pairing|Invalid image link|That upload does not match|Not a wallpaper)/.test(error.message)
       ? error.message : 'Could not complete the Vercel Blob request. Try again.';
     return res.status(400).json({ error: message });
   }

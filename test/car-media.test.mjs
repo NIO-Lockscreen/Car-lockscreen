@@ -79,3 +79,14 @@ test('Vercel handler returns a real SDK client token, but only with the QR proof
     else process.env.BLOB_READ_WRITE_TOKEN = orig;
   }
 });
+
+test('paired media relay only publishes valid URLs under the correct session', async () => {
+  const { relayPath, relayUrl } = await import('../lib/car-media.mjs');
+  const pairing = issuePairing(device, 'wallpaper', secret, now);
+  const pair = parseProof(pairing.uploadProof, secret, now);
+  assert.match(relayPath(pair), /^car-relay\//);
+  assert.equal(relayUrl(origin + imagePath(pair), pair), origin + imagePath(pair));
+  assert.throws(() => relayUrl(origin + imagePath({session:'a'.repeat(32)}), pair), /match/);
+  assert.throws(() => relayUrl('javascript:alert(1)', pair), /Invalid/);
+  assert.equal(relayUrl('https://example.com/image.png', pair), 'https://example.com/image.png');
+});

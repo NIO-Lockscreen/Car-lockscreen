@@ -4537,6 +4537,7 @@
             // Each QR session gets its own ntfy "topic" (no bin/bucket to pre-create).
             // Intentionally a quick, unsecured fix: topic names are derived from the
             // session id, so anyone who knows a live session id could read/write it.
+            // Legacy link-only mode and video still use ntfy; paired images use Vercel.
             const RELAY_TOPIC_PREFIX = 'nio-carlock-9f3a2b-';
             const relayTopic = (session) => `${RELAY_TOPIC_PREFIX}${session}`.replace(/[^a-zA-Z0-9_-]/g, '');
             const newVideoSession = () => {
@@ -4684,8 +4685,12 @@
                     statusElem.textContent = 'Sending to car…';
                     fileInput.disabled = true; urlInput.disabled = true; urlSubmitBtn.disabled = true;
                     uploadLabel.style.backgroundColor = '#555';
-                    fetch(`https://ntfy.sh/${relayTopic(session)}`, { method: 'POST', body: imageUrl })
-                    .then(r => { if (!r.ok) throw new Error('Could not send the link to the car.'); statusElem.textContent = 'Success! You can close this window.'; })
+                    const delivery = canUpload && !isVideoSession
+                        ? mediaRequest({ action: 'send', proof, url: imageUrl })
+                        : fetch(`https://ntfy.sh/${relayTopic(session)}`, { method: 'POST', body: imageUrl }).then(r => {
+                            if (!r.ok) throw new Error('Could not send the link to the car.');
+                        });
+                    delivery.then(() => { statusElem.textContent = 'Success! You can close this window.'; })
                     .catch(e => { statusElem.textContent = `Error: ${e.message}`; fileInput.disabled = false; urlInput.disabled = false; urlSubmitBtn.disabled = false; uploadLabel.style.backgroundColor = '#34c759'; });
                 };
                 const proof = new URLSearchParams(window.location.hash.slice(1)).get('proof');
@@ -8580,15 +8585,19 @@
                         }
                         polling = true;
                         try {
-                            const r = await fetch(`https://ntfy.sh/${relayTopic(session)}/json?poll=1&since=all`, { cache: 'no-cache' });
-                            if (!r.ok) return;
                             let newUrl = null;
-                            (await r.text()).trim().split('\n').filter(Boolean).forEach(line => {
-                                try {
-                                    const m = JSON.parse(line);
-                                    if (m.event === 'message' && typeof m.message === 'string') newUrl = m.message.trim();
-                                } catch { /* ignore keepalives */ }
-                            });
+                            if (pairing) {
+                                newUrl = (await mediaRequest({ action: 'receive', proof: pairing.uploadProof })).url;
+                            } else {
+                                const r = await fetch(`https://ntfy.sh/${relayTopic(session)}/json?poll=1&since=all`, { cache: 'no-cache' });
+                                if (!r.ok) return;
+                                (await r.text()).trim().split('\n').filter(Boolean).forEach(line => {
+                                    try {
+                                        const m = JSON.parse(line);
+                                        if (m.event === 'message' && typeof m.message === 'string') newUrl = m.message.trim();
+                                    } catch { /* ignore keepalives */ }
+                                });
+                            }
                             if (!newUrl || newUrl === lastRejected || generation !== qrGeneration) return;
                             if (!/^https?:\/\//i.test(newUrl)) { lastRejected = newUrl; return; }
                             if (type !== 'video' && isBlobImage(newUrl)) {
@@ -8603,7 +8612,7 @@
                             if (type !== 'video' && isBlobImage(newUrl)) keepActiveMedia(type, newUrl);
                         } catch { /* Try again on the next poll. */ }
                         finally { polling = false; }
-                    }, 2500);
+                    }, pairing ? 3500 : 2500);
                 };
 
                 // Easter egg: hold the YouTube QR code for a second and the car plays Rick Astley's
