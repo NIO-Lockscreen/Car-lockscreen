@@ -1,0 +1,1 @@
+{"name":"car-lockscreen","private":true,"scripts":{"build:upload":"esbuild client/media-upload.mjs --bundle --minify --format=esm --target=safari15 --outfile=media-upload.js","test":"node --test test/*.test.mjs"},"dependencies":{"@vercel/blob":"3.0.0"},"devDependencies":{"esbuild":"0.25.12"}}
