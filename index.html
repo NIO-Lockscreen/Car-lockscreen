@@ -1173,6 +1173,24 @@
         #lock-screen.light-theme #status-bar, #lock-screen.light-theme #fullscreen-hint, #lock-screen.light-theme #fun-stock-name-display { color: var(--text-color-light); text-shadow: var(--text-shadow-light); }
         #lock-screen.light-theme .widget, #lock-screen.light-theme #weather-info { background-color: var(--widget-bg-light); color: var(--text-color-light); text-shadow: var(--text-shadow-light); }
         #lock-screen.light-theme #note-textarea, #lock-screen.light-theme #note-display { color: var(--text-color-light); }
+        #music-visualizer-widget { top: 64%; left: 12%; width: min(320px, 72vw); height: 154px; display: flex; flex-direction: column; padding: 10px 12px; box-sizing: border-box; color: #fff; border-radius: 18px; background: rgba(15,19,27,.81); border: 1px solid rgba(157,181,216,.29); gap: 6px; pointer-events: auto; touch-action: none; }
+        #music-visualizer-widget:not(.hidden) { display: flex; }
+        #music-visualizer-widget.hidden { display: none; }
+        #music-visualizer-canvas { width: 100%; flex: 1 1 0; height: 0; min-height: 0; display: block; }
+        .visualizer-controls { display: flex; align-items: center; gap: 7px; min-width: 0; }
+        .visualizer-controls button { cursor: pointer; font: inherit; font-size: 12px; color: inherit; background: #ffffff20; border: 1px solid #ffffff38; border-radius: 9px; padding: 6px 8px; white-space: nowrap; }
+        #music-visualizer-widget.blend { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
+        #music-visualizer-widget.blend.quiet { pointer-events: none; }
+        #music-visualizer-widget.blend.quiet .visualizer-controls > :not(#visualizer-power):not(#visualizer-reveal) { visibility: hidden; }
+        #visualizer-reveal { display: none; }
+        #music-visualizer-widget.blend.quiet #visualizer-reveal { display: inline-block; pointer-events: auto; }
+        #music-visualizer-widget.blend.quiet #visualizer-power { pointer-events: auto; }
+        .visualizer-controls { transition: opacity .18s ease; flex-wrap: wrap; }
+        .visualizer-controls[hidden] { display: none; }
+        #visualizer-mask-controls { padding: 6px; background: #10141eea; border-radius: 8px; }
+        #visualizer-mask-controls label { font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+        #visualizer-mask-controls input { width: 58px; margin: 0; }
+        #visualizer-status { flex: 1; min-width: 0; font-size: 10px; line-height: 1.2; color: #e2e8f7; }
     </style>
 </head>
 <body>
@@ -1207,6 +1225,21 @@
                 <button id="music-play-pause" type="button" aria-label="Play"><span aria-hidden="true">▶</span></button>
                 <button id="music-next" class="radio-skip" type="button" aria-label="Next station">›</button>
                 <button id="music-browse" type="button" aria-haspopup="dialog">Stations <span aria-hidden="true">☷</span></button>
+            </div>
+        </div>
+        <div id="music-visualizer-widget" class="draggable-item widget hidden" aria-label="Music Visualizer" title="Drag to place. The microphone starts only when you tap Start mic.">
+            <canvas id="music-visualizer-canvas" aria-hidden="true"></canvas>
+            <div class="visualizer-controls">
+                <small id="visualizer-status" role="status">Microphone off</small>
+                <button type="button" id="visualizer-blend" aria-pressed="false">Blend</button>
+                <button type="button" id="visualizer-mask" aria-expanded="false">Cutout</button>
+                <button type="button" id="visualizer-shape">Bars</button>
+                <button type="button" id="visualizer-reveal" aria-label="Show visualizer controls">⋯</button>
+                <button type="button" id="visualizer-power">Start mic</button>
+            </div>
+            <div id="visualizer-mask-controls" class="visualizer-controls" hidden>
+                <label>Angle <input id="visualizer-mask-start" type="range" min="0" max="359" value="0"></label>
+                <label>Cutout size <input id="visualizer-mask-size" type="range" min="0" max="270" value="0"></label>
             </div>
         </div>
         <div id="gif-widget" class="draggable-item" title="Click to add GIF | Double-click to choose">
@@ -1314,7 +1347,8 @@
                     <div class="setting-toggle"><label for="toggle-gif-widget">GIF Widget</label><input type="checkbox" id="toggle-gif-widget"></div>
                     <div class="setting-toggle"><label for="toggle-webcam-widget">Rear Seat Cam</label><input type="checkbox" id="toggle-webcam-widget"></div>
                     <div class="setting-toggle"><label for="toggle-taxi-widget">Taxi Meter</label><input type="checkbox" id="toggle-taxi-widget"></div>
-                    <div class="setting-toggle"><label for="toggle-phone-widget">Phone Mirror</label><input type="checkbox" id="toggle-phone-widget"></div>
+                    <div class="setting-toggle"><label for="toggle-music-visualizer-widget">Music Visualizer</label><input type="checkbox" id="toggle-music-visualizer-widget"></div>
+                    <div hidden><input type="checkbox" id="toggle-phone-widget" disabled></div>
                     <div class="setting-toggle hidden" id="calendar-toggle-row"><label for="toggle-calendar-widget">Calendar</label><input type="checkbox" id="toggle-calendar-widget"></div>
                 </div>
                 <div class="settings-section">
@@ -7670,9 +7704,174 @@
                     return { isUnlocked, unlock, lock, openSettings };
                 })();
 
+                // Standalone mic visualizer from the original lockscreen (bars / circle).
+                (function setupMusicVisualizer() {
+                    const root = document.getElementById('music-visualizer-widget');
+                    const canvas = document.getElementById('music-visualizer-canvas');
+                    const power = document.getElementById('visualizer-power');
+                    const shape = document.getElementById('visualizer-shape');
+                    const note = document.getElementById('visualizer-status');
+                    const blendButton = document.getElementById('visualizer-blend');
+                    const revealButton = document.getElementById('visualizer-reveal');
+                    const maskButton = document.getElementById('visualizer-mask');
+                    const maskControls = document.getElementById('visualizer-mask-controls');
+                    const startInput = document.getElementById('visualizer-mask-start');
+                    const sizeInput = document.getElementById('visualizer-mask-size');
+                    const paint = canvas.getContext('2d');
+                    let mode = localStorage.getItem('musicVisualizerMode') === 'bars' ? 'bars' : 'circle';
+                    let active = null, generation = 0, frame = 0, last = 0, pending = false, quietTimer;
+                    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+                    let blended = localStorage.getItem('musicVisualizerBlend_v1') === 'true';
+                    let savedMask = {};
+                    try { savedMask = JSON.parse(localStorage.getItem('musicVisualizerCutout_v1')) || {}; } catch {}
+                    startInput.value = Number.isFinite(savedMask.start) ? savedMask.start : 0;
+                    sizeInput.value = Number.isFinite(savedMask.size) ? savedMask.size : 0;
+                    // Each bar represents a perceptual frequency range, not the pitch of a single FFT bin.
+                    function bandLevel(bins, sampleRate, fftSize, i, count) {
+                        const binHz = sampleRate / fftSize;
+                        const low = Math.max(45, binHz);
+                        const high = Math.min(12000, sampleRate / 2);
+                        const lo = Math.min(bins.length-1, Math.max(1, Math.round(low * (high / low) ** (i / count) / binHz)));
+                        const hi = Math.min(bins.length, Math.max(lo+1, Math.round(low * (high / low) ** ((i+1) / count) / binHz)));
+                        let energy = 0, peak = 0;
+                        for (let j=lo; j<hi; j++) { const v=bins[j]/255; energy+=v*v; peak=Math.max(peak,v); }
+                        return Math.max(0, Math.min(1, (Math.sqrt(energy / (hi-lo))*.8+peak*.2-.065)*1.08));
+                    }
+                    function inCutout(deg,start,size) { return size > 0 && (deg - start + 360) % 360 < size; }
+                    function reveal() {
+                        clearTimeout(quietTimer);
+                        root.classList.remove('quiet');
+                        if (blended && active?.analyser && maskControls.hidden) quietTimer = setTimeout(() => {
+                            if (!root.contains(document.activeElement) && maskControls.hidden) root.classList.add('quiet');
+                        }, 5000);
+                    }
+                    const visible = () => !root.classList.contains('hidden') && !document.hidden;
+                    function syncMode() {
+                        root.classList.toggle('circle-mode', mode === 'circle');
+                        shape.textContent = mode === 'circle' ? 'Bars' : 'Circle';
+                        shape.setAttribute('aria-label', 'Switch to '+shape.textContent.toLowerCase());
+                        maskButton.hidden = mode !== 'circle';
+                        if (mode !== 'circle') { maskControls.hidden = true; maskButton.setAttribute('aria-expanded', 'false'); }
+                        if (active?.levels) active.levels.fill(0);
+                        reveal();
+                    }
+                    function stop(message = 'Microphone off') {
+                        generation++;
+                        pending = false;
+                        cancelAnimationFrame(frame);
+                        clearTimeout(quietTimer);
+                        root.classList.remove('quiet');
+                        if (active) {
+                            active.stream?.getTracks().forEach(track => track.stop());
+                            active.context.close().catch(() => {});
+                            active = null;
+                        }
+                        paint?.clearRect(0, 0, canvas.width, canvas.height);
+                        power.disabled = false;
+                        power.textContent = 'Start mic';
+                        note.textContent = message;
+                    }
+                    function draw(now) {
+                        if (!active?.analyser || !visible()) { stop(); return; }
+                        frame = requestAnimationFrame(draw);
+                        const delta = now - last;
+                        if (delta < 1000 / (reduced.matches ? 15 : 30)) return;
+                        last = now;
+                        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                        const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+                        if (!w || !h) return;
+                        if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
+                        const { analyser, bins, levels, context } = active;
+                        analyser.getByteFrequencyData(bins);
+                        paint.clearRect(0, 0, w, h);
+                        const grad = paint.createLinearGradient(0, h, w, 0);
+                        grad.addColorStop(0, '#58fff0'); grad.addColorStop(1, '#aa87ff');
+                        paint.fillStyle = grad;
+                        const circle = mode === 'circle', count = circle ? 64 : 36;
+                        if (circle) { paint.save(); paint.translate(w / 2, h / 2); }
+                        for (let i = 0; i < count; i++) {
+                            const target = bandLevel(bins, context.sampleRate, analyser.fftSize, i, count);
+                            const tau = target > levels[i] ? (reduced.matches ? 115 : 55) : 210;
+                            levels[i] += (target-levels[i]) * (1-Math.exp(-Math.min(delta,250)/tau));
+                            const level = levels[i];
+                            if (circle) {
+                                const degrees = 360 * i / count;
+                                if (inCutout(degrees, +startInput.value, +sizeInput.value)) continue;
+                                const radius = Math.min(w, h) * 0.23;
+                                paint.save(); paint.rotate(2 * Math.PI * i / count - Math.PI/2);
+                                paint.fillRect(radius, -dpr, Math.max(dpr * 2, level * radius * .82), dpr * 2);
+                                paint.restore();
+                            } else {
+                                const width = w / count, height = Math.max(dpr * 2, level * (h - 6 * dpr));
+                                paint.fillRect(i * width, h - height, Math.max(1, width - dpr * 2), height);
+                            }
+                        }
+                        if (circle) paint.restore();
+                    }
+                    power.addEventListener('click', async () => {
+                        if (active && !pending) { stop(); return; }
+                        if (pending || !visible()) return;
+                        const Audio = window.AudioContext || window.webkitAudioContext;
+                        if (!paint || !Audio || !navigator.mediaDevices?.getUserMedia) { stop('Microphone not available in this browser'); return; }
+                        const ticket = ++generation;
+                        pending = true; power.disabled = true;
+                        note.textContent = 'Waiting for microphone permission…';
+                        try {
+                            const context = new Audio();
+                            active = { context };
+                            const resume = context.resume().catch(() => {});
+                            const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+                            if (ticket !== generation || !visible()) {
+                                stream.getTracks().forEach(track => track.stop());
+                                if (ticket === generation) stop();
+                                return;
+                            }
+                            active.stream = stream;
+                            await resume;
+                            if (ticket !== generation) return;
+                            const analyser = context.createAnalyser();
+                            analyser.fftSize = 1024; analyser.smoothingTimeConstant = .55;
+                            context.createMediaStreamSource(stream).connect(analyser); // never connect microphone to speakers
+                            active.analyser = analyser; active.bins = new Uint8Array(analyser.frequencyBinCount); active.levels = new Float32Array(64);
+                            stream.getTracks().forEach(track => track.addEventListener('ended', () => {
+                                if (ticket === generation) stop('Microphone ended');
+                            }));
+                            pending = false; power.disabled = false; power.textContent = 'Stop mic';
+                            note.textContent = 'Mic on · analyzed locally';
+                            reveal();
+                            frame = requestAnimationFrame(draw);
+                        } catch { if (ticket === generation) stop('Microphone unavailable or not allowed'); }
+                    });
+                    shape.addEventListener('click', () => {
+                        mode = mode === 'circle' ? 'bars' : 'circle';
+                        localStorage.setItem('musicVisualizerMode', mode);
+                        syncMode();
+                    });
+                    function syncBlend() { root.classList.toggle('blend', blended); blendButton.setAttribute('aria-pressed', String(blended)); reveal(); }
+                    blendButton.addEventListener('click', () => {
+                        blended = !blended; localStorage.setItem('musicVisualizerBlend_v1', String(blended)); syncBlend();
+                    });
+                    maskButton.addEventListener('click', () => {
+                        maskControls.hidden = !maskControls.hidden;
+                        maskButton.setAttribute('aria-expanded', String(!maskControls.hidden)); reveal();
+                    });
+                    [startInput, sizeInput].forEach(el => el.addEventListener('input', () => {
+                        localStorage.setItem('musicVisualizerCutout_v1', JSON.stringify({start:+startInput.value, size:+sizeInput.value}));
+                    }));
+                    revealButton.addEventListener('click', () => { reveal(); blendButton.focus(); });
+                    root.addEventListener('click', reveal);
+                    root.addEventListener('focusin', reveal);
+                    root.addEventListener('focusout', reveal);
+                    syncBlend();
+                    document.addEventListener('visibilitychange', () => { if (!visible()) stop(); });
+                    window.addEventListener('pagehide', () => stop());
+                    window.musicVisualizer = { stop };
+                    syncMode();
+                })();
+
                 (function setupBaseFeatures() {
                     const webcamToggleBtn = document.getElementById('webcam-toggle-btn');
-                    const DRAGGABLE_ELEMENT_IDS = ['clock', 'youtube-music-btn', 'youtube-btn', 'stock-widget', 'settings-btn', 'fun-stock-name-display', 'note-widget', 'music-widget', 'gif-widget', 'webcam-widget', 'webcam-toggle-btn', 'taxi-widget', 'video-widget', 'phone-widget', 'calendar-widget'];
+                    const DRAGGABLE_ELEMENT_IDS = ['clock', 'youtube-music-btn', 'youtube-btn', 'stock-widget', 'settings-btn', 'fun-stock-name-display', 'note-widget', 'music-widget', 'gif-widget', 'webcam-widget', 'webcam-toggle-btn', 'taxi-widget', 'video-widget', 'phone-widget', 'calendar-widget', 'music-visualizer-widget'];
                     const WIDGETS = {
                         stock: { el: document.getElementById('stock-widget'), toggle: document.getElementById('toggle-stock-widget'), default: true },
                         note: { el: document.getElementById('note-widget'), toggle: document.getElementById('toggle-note-widget'), default: false },
@@ -7680,14 +7879,16 @@
                         gif: { el: document.getElementById('gif-widget'), toggle: document.getElementById('toggle-gif-widget'), default: false },
                         webcam: { el: document.getElementById('webcam-widget'), toggle: document.getElementById('toggle-webcam-widget'), default: false },
                         taxi: { el: document.getElementById('taxi-widget'), toggle: document.getElementById('toggle-taxi-widget'), default: false },
-                        phone: { el: document.getElementById('phone-widget'), toggle: document.getElementById('toggle-phone-widget'), default: false },
+                        visualizer: { el: document.getElementById('music-visualizer-widget'), toggle: document.getElementById('toggle-music-visualizer-widget'), default: false },
+                        // Keep implementation and saved settings for later; do not expose or activate the widget on the dashboard.
+                        phone: { el: document.getElementById('phone-widget'), toggle: document.getElementById('toggle-phone-widget'), default: false, available: false },
                     };
                     
                     function initializeWidgetToggles() {
                         for(const key in WIDGETS) {
                             const widget = WIDGETS[key];
                             const savedState = localStorage.getItem(`widget_${key}_visible`);
-                            const isVisible = savedState === null ? widget.default : savedState === 'true';
+                            const isVisible = widget.available !== false && (savedState === null ? widget.default : savedState === 'true');
                             
                             widget.el.classList.toggle('hidden', !isVisible);
                             widget.toggle.checked = isVisible;
@@ -7699,12 +7900,14 @@
                                 }
                             }
 
+                            if (widget.available === false) continue;
                             widget.toggle.addEventListener('change', () => {
                                 const isChecked = widget.toggle.checked;
                                 widget.el.classList.toggle('hidden', !isChecked);
                                 localStorage.setItem(`widget_${key}_visible`, isChecked);
 
                                 if (key === 'taxi' && isChecked) window.taxiMeter.keepOnScreen();
+                                if (key === 'visualizer' && !isChecked) window.musicVisualizer.stop();
 
                                 if (key === 'webcam') {
                                     webcamToggleBtn.classList.toggle('hidden', !isChecked);
@@ -7778,7 +7981,7 @@
                     function fitWindowWidgets(widgets, W, H) {
                         const placed = [];
                         // Position furniture first, then put smaller controls in the nearest available spaces.
-                        for (const r of widgets.slice().sort((a, b) => b.w * b.h - a.w * a.h)) {
+                        for (const r of widgets.slice().sort((a, b) => (a.priority || 0) - (b.priority || 0) || b.w * b.h - a.w * a.h)) {
                             const maxX = W - r.w, maxY = H - r.h, gap = 8;
                             const xs = [r.x, 0, maxX], ys = [r.y, 0, maxY];
                             for (const q of placed) {
@@ -7867,7 +8070,7 @@
                             if (el.id === 'fun-stock-name-display') { placeWidget(el, fr); continue; }
                             if (!spots[el.id]) captureWidget(el, fr);
                             const spot = spots[el.id], w = el.offsetWidth, h = el.offsetHeight;
-                            if (spot && w && h) widgets.push({ el, w, h,
+                            if (spot && w && h) widgets.push({ el, w, h, priority: el.id === 'music-visualizer-widget' ? 1 : 0,
                                 x: projectAxis(spot.x * fr.fw, fr.fw - w, fr.W - w),
                                 y: projectAxis(spot.y * fr.fh, fr.fh - h, fr.H - h) });
                         }
@@ -7926,7 +8129,7 @@
                         if (learnt) saveFrame(); // used from the next change of size on, so nothing jumps under a finger
                     }, true);
 
-                    const SIZED_WIDGETS = ['note-widget', 'gif-widget', 'webcam-widget', 'video-widget'];
+                    const SIZED_WIDGETS = ['note-widget', 'gif-widget', 'webcam-widget', 'video-widget', 'music-visualizer-widget'];
                     // Saves every widget's spot. A hidden widget, or one filling the screen, keeps the spot it had.
                     const savePos = () => {
                         const fr = getFrame();
@@ -7971,6 +8174,19 @@
                             min: 0.6, max: 2.2
                         },
                         // Width in px; the height follows, keeping the shape the widget had when the pinch started.
+                        'music-visualizer-widget': (() => {
+                            const el = document.getElementById('music-visualizer-widget');
+                            let ratio = 0.5;
+                            return {
+                                onStart: () => { ratio = el.offsetHeight / el.offsetWidth || 0.5; },
+                                get: () => el.offsetWidth,
+                                set: (w) => {
+                                    w = Math.min(w, lockScreen.clientWidth, lockScreen.clientHeight / ratio);
+                                    el.style.width = w+'px'; el.style.height = Math.round(w * ratio)+'px';
+                                },
+                                min: 180, max: 900
+                            };
+                        })(),
                         'video-widget': (() => {
                             const v = document.getElementById('video-widget');
                             let ratio = 2 / 3;
@@ -8105,7 +8321,7 @@
                                 if (open && (cw.state !== 'open' || cw.isBusy)) return;
                                 if (e.target.closest('#calendar-panel') && (!open || !e.target.closest('.cal-band') || e.target.closest('.cal-gear'))) return;
                             }
-                            if (e.target.closest('#music-controls, #remove-gif-btn, #webcam-controls, #note-settings-btn, #webcam-portrait-btn, #taxi-controls, #video-controls, #video-header-actions, #video-iframe, #phone-header-actions, #phone-overlay-actions, #phone-resize-grip')) return;
+                            if (e.target.closest('.visualizer-controls, #music-controls, #remove-gif-btn, #webcam-controls, #note-settings-btn, #webcam-portrait-btn, #taxi-controls, #video-controls, #video-header-actions, #video-iframe, #phone-header-actions, #phone-overlay-actions, #phone-resize-grip')) return;
                             if (e.touches && e.touches.length === 2 && pinch) {
                                 if (!isD) hasMoved = false;
                                 isPinching = true;
@@ -8614,7 +8830,7 @@
                     window.webcamPlayer.stop();
                     window.videoWidget.close();
                     document.getElementById('gif-display').src = '';
-                    ['clock', 'youtube-music-btn', 'youtube-btn', 'stock-widget', 'settings-btn', 'fun-stock-name-display', 'note-widget', 'music-widget', 'gif-widget', 'webcam-widget', 'webcam-toggle-btn', 'taxi-widget', 'video-widget', 'phone-widget'].forEach(id => {
+                    ['clock', 'youtube-music-btn', 'youtube-btn', 'stock-widget', 'settings-btn', 'fun-stock-name-display', 'note-widget', 'music-widget', 'gif-widget', 'webcam-widget', 'webcam-toggle-btn', 'taxi-widget', 'video-widget', 'phone-widget', 'music-visualizer-widget'].forEach(id => {
                         const el = document.getElementById(id);
                         if (el) el.style.cssText = '';
                     });
