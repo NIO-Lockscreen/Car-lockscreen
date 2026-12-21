@@ -1173,24 +1173,22 @@
         #lock-screen.light-theme #status-bar, #lock-screen.light-theme #fullscreen-hint, #lock-screen.light-theme #fun-stock-name-display { color: var(--text-color-light); text-shadow: var(--text-shadow-light); }
         #lock-screen.light-theme .widget, #lock-screen.light-theme #weather-info { background-color: var(--widget-bg-light); color: var(--text-color-light); text-shadow: var(--text-shadow-light); }
         #lock-screen.light-theme #note-textarea, #lock-screen.light-theme #note-display { color: var(--text-color-light); }
-        #music-visualizer-widget { top: 64%; left: 12%; width: min(320px, 72vw); height: 154px; display: flex; flex-direction: column; padding: 10px 12px; box-sizing: border-box; color: #fff; border-radius: 18px; background: rgba(15,19,27,.81); border: 1px solid rgba(157,181,216,.29); gap: 6px; pointer-events: auto; touch-action: none; }
-        #music-visualizer-widget:not(.hidden) { display: flex; }
-        #music-visualizer-widget.hidden { display: none; }
-        #music-visualizer-canvas { width: 100%; flex: 1 1 0; height: 0; min-height: 0; display: block; }
-        .visualizer-controls { display: flex; align-items: center; gap: 7px; min-width: 0; }
-        .visualizer-controls button { cursor: pointer; font: inherit; font-size: 12px; color: inherit; background: #ffffff20; border: 1px solid #ffffff38; border-radius: 9px; padding: 6px 8px; white-space: nowrap; }
-        #music-visualizer-widget.blend { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
-        #music-visualizer-widget.blend.quiet { pointer-events: none; }
-        #music-visualizer-widget.blend.quiet .visualizer-controls > :not(#visualizer-power):not(#visualizer-reveal) { visibility: hidden; }
-        #visualizer-reveal { display: none; }
-        #music-visualizer-widget.blend.quiet #visualizer-reveal { display: inline-block; pointer-events: auto; }
-        #music-visualizer-widget.blend.quiet #visualizer-power { pointer-events: auto; }
-        .visualizer-controls { transition: opacity .18s ease; flex-wrap: wrap; }
-        .visualizer-controls[hidden] { display: none; }
-        #visualizer-mask-controls { padding: 6px; background: #10141eea; border-radius: 8px; }
-        #visualizer-mask-controls label { font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
-        #visualizer-mask-controls input { width: 58px; margin: 0; }
-        #visualizer-status { flex: 1; min-width: 0; font-size: 10px; line-height: 1.2; color: #e2e8f7; }
+        #music-visualizer-widget { top:64%; left:12%; width:min(320px,72vw); height:154px; max-width:100%; max-height:100%; padding:0; box-sizing:border-box; border-radius:18px; background:#121722e8; color:#fff; touch-action:none; }
+        #music-visualizer-widget.hidden { display:none; }
+        #music-visualizer-widget.blend { background:transparent; border-color:transparent; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; pointer-events:none; }
+        #music-visualizer-widget.placing { pointer-events:auto; outline:2px dashed #32ecdf; outline-offset:-2px; background:#1217223b; }
+        #music-visualizer-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }
+        #visualizer-quick-controls { position:absolute; top:4px; right:4px; z-index:1; display:flex; gap:4px; max-width:calc(100% - 8px); pointer-events:auto; }
+        #visualizer-quick-controls button, #visualizer-panel button { font:600 13px/1.15 system-ui,sans-serif; color:#fff; background:#202b3c; border:1px solid #8294aa; border-radius:9px; min-width:42px; min-height:40px; padding:6px 9px; cursor:pointer; text-shadow:none; }
+        #visualizer-quick-controls button { box-shadow:0 1px 6px #0008; }
+        #visualizer-panel { position:fixed; z-index:999; width:min(264px, calc(100vw - 16px)); max-height:calc(100vh - 16px); overflow:auto; overscroll-behavior:contain; padding:10px; box-sizing:border-box; background:#141c28; color:#fff; border:1px solid #8294aa; border-radius:12px; box-shadow:0 6px 22px #0009; font:600 13px/1.4 system-ui,sans-serif; text-shadow:none; text-align:left; }
+        #visualizer-panel[hidden], #visualizer-panel [hidden] { display:none !important; }
+        .visualizer-controls { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+        #visualizer-panel-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+        #visualizer-status { display:block; color:#f1f5fb; margin:7px 0; overflow-wrap:anywhere; }
+        #visualizer-mask-controls { margin-top:8px; }
+        #visualizer-mask-controls label { display:inline-flex; align-items:center; gap:5px; }
+        #visualizer-mask-controls input { width:95px; margin:0; }
     </style>
 </head>
 <body>
@@ -1229,17 +1227,9 @@
         </div>
         <div id="music-visualizer-widget" class="draggable-item widget hidden" aria-label="Music Visualizer" title="Drag to place. The microphone starts only when you tap Start mic.">
             <canvas id="music-visualizer-canvas" aria-hidden="true"></canvas>
-            <div class="visualizer-controls">
-                <small id="visualizer-status" role="status">Microphone off</small>
-                <button type="button" id="visualizer-blend" aria-pressed="false">Blend</button>
-                <button type="button" id="visualizer-mask" aria-expanded="false">Cutout</button>
-                <button type="button" id="visualizer-shape">Bars</button>
-                <button type="button" id="visualizer-reveal" aria-label="Show visualizer controls">⋯</button>
+            <div id="visualizer-quick-controls" class="visualizer-controls">
                 <button type="button" id="visualizer-power">Start mic</button>
-            </div>
-            <div id="visualizer-mask-controls" class="visualizer-controls" hidden>
-                <label>Angle <input id="visualizer-mask-start" type="range" min="0" max="359" value="0"></label>
-                <label>Cutout size <input id="visualizer-mask-size" type="range" min="0" max="270" value="0"></label>
+                <button type="button" id="visualizer-reveal" aria-label="Visualizer settings" aria-controls="visualizer-panel" aria-expanded="false">⚙</button>
             </div>
         </div>
         <div id="gif-widget" class="draggable-item" title="Click to add GIF | Double-click to choose">
@@ -1390,6 +1380,20 @@
             </div>
         </div>
     </div>
+    <section id="visualizer-panel" aria-labelledby="visualizer-panel-title" hidden>
+        <div id="visualizer-panel-heading"><strong id="visualizer-panel-title">Music Visualizer</strong><button id="visualizer-close" type="button" aria-label="Close visualizer settings">×</button></div>
+        <small id="visualizer-status" role="status">Microphone off</small>
+        <div class="visualizer-controls">
+            <button id="visualizer-place" aria-pressed="false" type="button">Move / resize</button>
+            <button id="visualizer-blend" aria-pressed="false" type="button">Blend</button>
+            <button id="visualizer-shape" type="button">Bars</button>
+            <button id="visualizer-mask" aria-expanded="false" type="button">Cutout</button>
+        </div>
+        <div id="visualizer-mask-controls" class="visualizer-controls" hidden>
+            <label>Angle <input id="visualizer-mask-start" type="range" min="0" max="359" value="0"></label>
+            <label>Cutout <input id="visualizer-mask-size" type="range" min="0" max="270" value="0"></label>
+        </div>
+    </section>
     <div id="exit-fullscreen-menu" role="dialog" aria-modal="true" aria-labelledby="exit-fullscreen-title">
         <div class="menu-content">
             <h2 id="exit-fullscreen-title">Exit fullscreen?</h2>
@@ -7713,13 +7717,17 @@
                     const note = document.getElementById('visualizer-status');
                     const blendButton = document.getElementById('visualizer-blend');
                     const revealButton = document.getElementById('visualizer-reveal');
+                    const panel = document.getElementById('visualizer-panel');
+                    const place = document.getElementById('visualizer-place');
+                    const close = document.getElementById('visualizer-close');
+                    let placing = false;
                     const maskButton = document.getElementById('visualizer-mask');
                     const maskControls = document.getElementById('visualizer-mask-controls');
                     const startInput = document.getElementById('visualizer-mask-start');
                     const sizeInput = document.getElementById('visualizer-mask-size');
                     const paint = canvas.getContext('2d');
                     let mode = localStorage.getItem('musicVisualizerMode') === 'bars' ? 'bars' : 'circle';
-                    let active = null, generation = 0, frame = 0, last = 0, pending = false, quietTimer, audioTimer;
+                    let active = null, generation = 0, frame = 0, last = 0, pending = false, audioTimer;
                     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
                     let blended = localStorage.getItem('musicVisualizerBlend_v1') === 'true';
                     let savedMask = {};
@@ -7738,12 +7746,31 @@
                         return Math.max(0, Math.min(1, (Math.sqrt(energy / (hi-lo))*.8+peak*.2-.065)*1.08));
                     }
                     function inCutout(deg,start,size) { return size > 0 && (deg - start + 360) % 360 < size; }
+                    function panelPosition(anchor, width, height, W, H) {
+                        const pad = 8, gap = 5;
+                        const x = Math.min(Math.max(pad, anchor.right - width), Math.max(pad, W - width - pad));
+                        const above = anchor.top - pad, below = H - pad - anchor.bottom;
+                        const ideal = below >= height + gap || below >= above ? anchor.bottom + gap : anchor.top - gap - height;
+                        return {x, y: Math.min(Math.max(pad, ideal), Math.max(pad, H - height - pad))};
+                    }
                     function reveal() {
-                        clearTimeout(quietTimer);
-                        root.classList.remove('quiet');
-                        if (blended && active?.analyser && maskControls.hidden) quietTimer = setTimeout(() => {
-                            if (!root.contains(document.activeElement) && maskControls.hidden) root.classList.add('quiet');
-                        }, 5000);
+                        if (panel.hidden) return;
+                        const bounds = revealButton.getBoundingClientRect();
+                        const {x,y} = panelPosition(bounds, panel.offsetWidth, panel.offsetHeight, window.innerWidth, window.innerHeight);
+                        panel.style.left = x+'px'; panel.style.top = y+'px';
+                    }
+                    function showPanel(show) {
+                        panel.hidden = !show;
+                        revealButton.setAttribute('aria-expanded', String(show));
+                        if (show) { reveal(); close.focus(); }
+                    }
+                    function setPlacing(value) {
+                        placing = value;
+                        root.classList.toggle('placing', value);
+                        place.setAttribute('aria-pressed', String(value));
+                        place.textContent = value ? 'Done placing' : 'Move / resize';
+                        revealButton.textContent = value ? '✓' : '⚙';
+                        revealButton.setAttribute('aria-label', value ? 'Done placing visualizer' : 'Visualizer settings');
                     }
                     const visible = () => !root.classList.contains('hidden') && !document.hidden;
                     function syncMode() {
@@ -7760,8 +7787,7 @@
                         pending = false;
                         cancelAnimationFrame(frame); frame = 0;
                         clearTimeout(audioTimer);
-                        clearTimeout(quietTimer);
-                        root.classList.remove('quiet');
+
                         if (active) {
                             active.stream?.getTracks().forEach(track => track.stop());
                             active.context.close().catch(() => {});
@@ -7803,6 +7829,9 @@
                         const grad = paint.createLinearGradient(0, h, w, 0);
                         grad.addColorStop(0, '#58fff0'); grad.addColorStop(1, '#aa87ff');
                         paint.fillStyle = grad;
+                        paint.strokeStyle = '#152136';
+                        paint.lineWidth = Math.max(1, dpr);
+                        const paintBar = (x,y,w,h) => { paint.strokeRect(x,y,w,h); paint.fillRect(x,y,w,h); };
                         const circle = mode === 'circle', count = circle ? 64 : 36;
                         if (circle) { paint.save(); paint.translate(w / 2, h / 2); }
                         for (let i = 0; i < count; i++) {
@@ -7815,11 +7844,11 @@
                                 if (inCutout(degrees, +startInput.value, +sizeInput.value)) continue;
                                 const radius = Math.min(w, h) * 0.23;
                                 paint.save(); paint.rotate(2 * Math.PI * i / count - Math.PI/2);
-                                paint.fillRect(radius, -dpr, Math.max(dpr * 2, level * radius * .82), dpr * 2);
+                                paintBar(radius, -dpr, Math.max(dpr * 2, level * radius * .82), dpr * 2);
                                 paint.restore();
                             } else {
                                 const width = w / count, height = Math.max(dpr * 2, level * (h - 6 * dpr));
-                                paint.fillRect(i * width, h - height, Math.max(1, width - dpr * 2), height);
+                                paintBar(i * width + dpr / 2, h - height - dpr / 2, Math.max(1, width - dpr * 2), height);
                             }
                         }
                         if (circle) paint.restore();
@@ -7908,14 +7937,23 @@
                     [startInput, sizeInput].forEach(el => el.addEventListener('input', () => {
                         localStorage.setItem('musicVisualizerCutout_v1', JSON.stringify({start:+startInput.value, size:+sizeInput.value}));
                     }));
-                    revealButton.addEventListener('click', () => { reveal(); blendButton.focus(); });
-                    root.addEventListener('click', reveal);
-                    root.addEventListener('focusin', reveal);
-                    root.addEventListener('focusout', reveal);
+                    revealButton.addEventListener('click', () => {
+                        if (placing) { setPlacing(false); return; }
+                        showPanel(panel.hidden);
+                    });
+                    close.addEventListener('click', () => { showPanel(false); revealButton.focus(); });
+                    place.addEventListener('click', () => { showPanel(false); setPlacing(true); });
+                    panel.addEventListener('keydown', e => { if (e.key === 'Escape') { showPanel(false); revealButton.focus(); } });
+                    document.addEventListener('pointerdown', e => {
+                        if (!panel.hidden && !panel.contains(e.target) && !revealButton.contains(e.target)) showPanel(false);
+                    });
+                    window.addEventListener('resize', reveal);
+                    document.addEventListener('fullscreenchange', () => requestAnimationFrame(reveal));
+                    document.addEventListener('webkitfullscreenchange', () => requestAnimationFrame(reveal));
                     syncBlend();
-                    document.addEventListener('visibilitychange', () => { if (!visible()) stop(); });
+                    document.addEventListener('visibilitychange', () => { if (!visible()) { showPanel(false); setPlacing(false); stop(); } });
                     window.addEventListener('pagehide', () => stop());
-                    window.musicVisualizer = { stop };
+                    window.musicVisualizer = { stop, hide() { showPanel(false); setPlacing(false); stop(); } };
                     syncMode();
                 })();
 
@@ -7957,7 +7995,7 @@
                                 localStorage.setItem(`widget_${key}_visible`, isChecked);
 
                                 if (key === 'taxi' && isChecked) window.taxiMeter.keepOnScreen();
-                                if (key === 'visualizer' && !isChecked) window.musicVisualizer.stop();
+                                if (key === 'visualizer' && !isChecked) window.musicVisualizer.hide();
 
                                 if (key === 'webcam') {
                                     webcamToggleBtn.classList.toggle('hidden', !isChecked);

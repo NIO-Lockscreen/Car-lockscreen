@@ -25,7 +25,7 @@ function setup({ suspend = false } = {}) {
  const navigator={mediaDevices:{getUserMedia:()=>{micCalls++;return new Promise(r=>resolve=r)}}};
  const localStorage={getItem:()=>null,setItem(){}};
  function grant(){resolve({getTracks:()=>[{stop:()=>stops++,addEventListener(){}}]});}
- runInNewContext('(function(){'+source+';window.testDSP={bandLevel,inCutout};})()', {
+ runInNewContext('(function(){'+source+';window.testDSP={bandLevel,inCutout,panelPosition};})()', {
     document,window,navigator,localStorage,performance,setTimeout:()=>1,clearTimeout(){},requestAnimationFrame:()=>1,cancelAnimationFrame(){}
  });
  return {window,document,els,grant,gains,counts:()=>({stops,closes,micCalls})};
@@ -59,4 +59,12 @@ test('permission plus suspended audio offers a resume button, not an infinite wa
  await s.els['visualizer-power'].handlers.click();await Promise.resolve();
  assert.equal(s.els['visualizer-power'].textContent,'Stop mic');
  assert.equal(s.counts().micCalls,1);
+});
+
+test('controls open on-screen at both edges and in a small window',()=>{
+ const {window}=setup();
+ const pos=window.testDSP.panelPosition;
+ assert.deepEqual({...pos({right:799,top:480,bottom:515},264,180,800,520)}, {x:528,y:295});
+ assert.deepEqual({...pos({right:35,top:0,bottom:29},264,180,800,520)}, {x:8,y:34});
+ assert.deepEqual({...pos({right:310,top:95,bottom:125},264,164,320,180)}, {x:46,y:8});
 });
