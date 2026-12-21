@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = html.split('(function setupMusicVisualizer() {')[1].split('                })();')[0];
-function setup() {
- let resolve, stops=0, closes=0, micCalls=0;
+function setup({ suspend = false } = {}) {
+ let resolve, stops=0, closes=0, micCalls=0, resumes=0; const gains=[];
  const paint={clearRect(){}};
  function element() {
    const classes=new Set(),handlers={};
@@ -16,16 +16,19 @@ function setup() {
  const els={};const document=Object.assign(element(),{hidden:false,getElementById:id=>els[id]??=element()});
  const window=Object.assign(element(),{matchMedia:()=>({matches:false}),
    AudioContext:class {
-    sampleRate=48000; resume(){return Promise.resolve()} close(){closes++;return Promise.resolve()}
-    createAnalyser(){return {frequencyBinCount:512}} createMediaStreamSource(){return {connect(){}}}
+    sampleRate=48000; state=suspend?'suspended':'running';
+    resume(){resumes++; if(suspend&&resumes===1)return new Promise(()=>{}); this.state='running'; return Promise.resolve();}
+    close(){closes++;return Promise.resolve()}
+    createGain(){const gain={gain:{value:1},connect(){}};gains.push(gain);return gain;}
+    createAnalyser(){return {frequencyBinCount:512,connect(){}}} createMediaStreamSource(){return {connect(){}}}
    }});
  const navigator={mediaDevices:{getUserMedia:()=>{micCalls++;return new Promise(r=>resolve=r)}}};
  const localStorage={getItem:()=>null,setItem(){}};
  function grant(){resolve({getTracks:()=>[{stop:()=>stops++,addEventListener(){}}]});}
  runInNewContext('(function(){'+source+';window.testDSP={bandLevel,inCutout};})()', {
-    document,window,navigator,localStorage,setTimeout:()=>1,clearTimeout(){},requestAnimationFrame:()=>1,cancelAnimationFrame(){}
+    document,window,navigator,localStorage,performance,setTimeout:()=>1,clearTimeout(){},requestAnimationFrame:()=>1,cancelAnimationFrame(){}
  });
- return {window,document,els,grant,counts:()=>({stops,closes,micCalls})};
+ return {window,document,els,grant,gains,counts:()=>({stops,closes,micCalls})};
 }
 test('no automatic microphone permission, stops on page hide', async()=>{
  const s=setup(); assert.equal(s.counts().micCalls,0);
@@ -47,4 +50,13 @@ test('bass and treble produce distinct responses; the circle cutout wraps',()=>{
  assert.equal(inCutout(5,350,30),true);
  assert.equal(inCutout(25,350,30),false);
  assert.equal(inCutout(5,350,0),false);
+});
+
+test('permission plus suspended audio offers a resume button, not an infinite wait',async()=>{
+ const s=setup({suspend:true});const p=s.els['visualizer-power'].handlers.click();s.grant();await p;
+ assert.equal(s.els['visualizer-power'].textContent,'Resume mic');
+ assert.equal(s.gains[0].gain.value,0);
+ await s.els['visualizer-power'].handlers.click();await Promise.resolve();
+ assert.equal(s.els['visualizer-power'].textContent,'Stop mic');
+ assert.equal(s.counts().micCalls,1);
 });

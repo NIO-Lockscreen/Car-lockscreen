@@ -7719,7 +7719,7 @@
                     const sizeInput = document.getElementById('visualizer-mask-size');
                     const paint = canvas.getContext('2d');
                     let mode = localStorage.getItem('musicVisualizerMode') === 'bars' ? 'bars' : 'circle';
-                    let active = null, generation = 0, frame = 0, last = 0, pending = false, quietTimer;
+                    let active = null, generation = 0, frame = 0, last = 0, pending = false, quietTimer, audioTimer;
                     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
                     let blended = localStorage.getItem('musicVisualizerBlend_v1') === 'true';
                     let savedMask = {};
@@ -7758,7 +7758,8 @@
                     function stop(message = 'Microphone off') {
                         generation++;
                         pending = false;
-                        cancelAnimationFrame(frame);
+                        cancelAnimationFrame(frame); frame = 0;
+                        clearTimeout(audioTimer);
                         clearTimeout(quietTimer);
                         root.classList.remove('quiet');
                         if (active) {
@@ -7772,7 +7773,9 @@
                         note.textContent = message;
                     }
                     function draw(now) {
+                        frame = 0;
                         if (!active?.analyser || !visible()) { stop(); return; }
+                        if (active.context.state !== 'running') { syncAudio(); return; }
                         frame = requestAnimationFrame(draw);
                         const delta = now - last;
                         if (delta < 1000 / (reduced.matches ? 15 : 30)) return;
@@ -7783,6 +7786,19 @@
                         if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
                         const { analyser, bins, levels, context } = active;
                         analyser.getByteFrequencyData(bins);
+                        // Permission alone does not mean the car is supplying usable microphone frames.
+                        if (now - active.meterTime > 350) {
+                            active.meterTime = now;
+                            analyser.getByteTimeDomainData(active.wave);
+                            let energy = 0;
+                            for (let i = 0; i < active.wave.length; i++) energy += ((active.wave[i] - 128) / 128) ** 2;
+                            const track = active.stream.getAudioTracks()[0];
+                            if (energy / active.wave.length > 0.000004 && !track?.muted) active.lastSignal = now;
+                            const status = track?.muted ? 'Mic connected · browser muted the input'
+                                : now - active.lastSignal > 2400 ? 'Mic connected · no sound detected'
+                                : 'Mic on · analyzed locally';
+                            if (note.textContent !== status) note.textContent = status;
+                        }
                         paint.clearRect(0, 0, w, h);
                         const grad = paint.createLinearGradient(0, h, w, 0);
                         grad.addColorStop(0, '#58fff0'); grad.addColorStop(1, '#aa87ff');
@@ -7808,9 +7824,40 @@
                         }
                         if (circle) paint.restore();
                     }
+                    function syncAudio() {
+                        if (!active?.analyser || !visible()) return;
+                        clearTimeout(audioTimer);
+                        pending = false; power.disabled = false;
+                        if (active.context.state !== 'running') {
+                            cancelAnimationFrame(frame); frame = 0;
+                            power.textContent = 'Resume mic';
+                            note.textContent = 'Permission granted · tap Resume mic';
+                            reveal();
+                            return;
+                        }
+                        power.textContent = 'Stop mic';
+                        note.textContent = 'Mic connected · listening';
+                        active.lastSignal = performance.now();
+                        if (!frame) frame = requestAnimationFrame(draw);
+                        reveal();
+                    }
+                    function resumeAudio(session) {
+                        clearTimeout(audioTimer);
+                        audioTimer = setTimeout(() => { if (active === session) syncAudio(); }, 650);
+                        try {
+                            Promise.resolve(session.context.resume()).then(
+                                () => { if (active === session) syncAudio(); },
+                                () => { if (active === session) syncAudio(); }
+                            );
+                        } catch { if (active === session) syncAudio(); }
+                    }
                     power.addEventListener('click', async () => {
-                        if (active && !pending) { stop(); return; }
                         if (pending || !visible()) return;
+                        if (active?.analyser) {
+                            if (active.context.state === 'running') stop();
+                            else resumeAudio(active); // fresh user gesture after permission on restrictive browsers
+                            return;
+                        }
                         const Audio = window.AudioContext || window.webkitAudioContext;
                         if (!paint || !Audio || !navigator.mediaDevices?.getUserMedia) { stop('Microphone not available in this browser'); return; }
                         const ticket = ++generation;
@@ -7818,29 +7865,32 @@
                         note.textContent = 'Waiting for microphone permission…';
                         try {
                             const context = new Audio();
-                            active = { context };
-                            const resume = context.resume().catch(() => {});
-                            const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+                            const session = active = { context };
+                            context.onstatechange = () => { if (active === session) syncAudio(); };
+                            resumeAudio(session);
+                            const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
                             if (ticket !== generation || !visible()) {
                                 stream.getTracks().forEach(track => track.stop());
                                 if (ticket === generation) stop();
                                 return;
                             }
-                            active.stream = stream;
-                            await resume;
-                            if (ticket !== generation) return;
+                            session.stream = stream;
                             const analyser = context.createAnalyser();
                             analyser.fftSize = 1024; analyser.smoothingTimeConstant = .55;
-                            context.createMediaStreamSource(stream).connect(analyser); // never connect microphone to speakers
-                            active.analyser = analyser; active.bins = new Uint8Array(analyser.frequencyBinCount); active.levels = new Float32Array(64);
+                            const source = context.createMediaStreamSource(stream);
+                            const silent = context.createGain();
+                            silent.gain.value = 0;
+                            // Some embedded engines need the graph routed to an output to render it. No monitor audio.
+                            source.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
+                            Object.assign(session, { source, silent, analyser, bins: new Uint8Array(analyser.frequencyBinCount),
+                                wave: new Uint8Array(analyser.fftSize), levels: new Float32Array(64), meterTime: 0, lastSignal: performance.now() });
                             stream.getTracks().forEach(track => track.addEventListener('ended', () => {
                                 if (ticket === generation) stop('Microphone ended');
                             }));
-                            pending = false; power.disabled = false; power.textContent = 'Stop mic';
-                            note.textContent = 'Mic on · analyzed locally';
-                            reveal();
-                            frame = requestAnimationFrame(draw);
-                        } catch { if (ticket === generation) stop('Microphone unavailable or not allowed'); }
+                            syncAudio(); // never await a resume promise that might stay pending on a car browser
+                        } catch (error) {
+                            if (ticket === generation) stop(error?.name === 'NotAllowedError' ? 'Microphone not allowed' : 'Could not start microphone audio');
+                        }
                     });
                     shape.addEventListener('click', () => {
                         mode = mode === 'circle' ? 'bars' : 'circle';
