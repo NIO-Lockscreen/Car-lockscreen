@@ -7749,28 +7749,60 @@
                     window.applyClockScale = applyClockScale;
 
                     // ---- where the widgets sit ----
-                    // Spots are kept as fractions of the frame: the page's size in fullscreen. Outside fullscreen the page is the
-                    // frame minus the browser's bars, so each widget goes where it is on the screen in fullscreen, and is only nudged
-                    // into view where a bar covers it (the nudge isn't saved). Going in and out of fullscreen doesn't move anything.
+                    // Fullscreen spots are canonical. Project the group into the available page outside fullscreen;
+                    // automatic moves are presentation only, not changes to the saved spots.
                     const FRAME_KEY = 'lockscreenFullscreenFrame';
                     const isPageFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || window.matchMedia('(display-mode: fullscreen)').matches;
                     let savedFrame = null; // { w, h } of the page in fullscreen; sx, sy: the share of the bars left of / above the page
                     try { savedFrame = JSON.parse(localStorage.getItem(FRAME_KEY)); } catch (err) { /* none yet */ }
                     const saveFrame = () => { try { localStorage.setItem(FRAME_KEY, JSON.stringify(savedFrame)); } catch (err) { /* storage unavailable */ } };
-                    // A size further off than browser bars would explain (another window size, or another device after phone mode)
-                    // isn't this page's frame: the page is then its own frame. Before the first fullscreen, the screen stands in
-                    // (where there is a fullscreen to go to).
+                    // Once measured, the fullscreen frame stays the reference even in a much smaller window.
+                    // Before the first fullscreen, use display dimensions only if the difference looks like browser chrome.
                     const canGoFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
                     function getFrame() {
                         const W = lockScreen.clientWidth, H = lockScreen.clientHeight;
+                        if (isPageFull()) return { W, H, fw: W, fh: H, ox: 0, oy: 0 };
                         const barsAway = (f) => f && f.w >= W - 1 && f.h >= H - 1 && f.w - W <= f.w * 0.25 && f.h - H <= f.h * 0.3;
                         const scr = { w: window.screen.width, h: window.screen.height };
-                        const f = barsAway(savedFrame) ? savedFrame : canGoFull && !isPageFull() && barsAway(scr) ? scr : { w: W, h: H };
+                        const knownFrame = savedFrame && Number.isFinite(savedFrame.w) && savedFrame.w > 0
+                            && Number.isFinite(savedFrame.h) && savedFrame.h > 0;
+                        const f = knownFrame ? savedFrame : canGoFull && barsAway(scr) ? scr : { w: W, h: H };
                         const sx = savedFrame && Number.isFinite(savedFrame.sx) ? savedFrame.sx : 0.5;
                         const sy = savedFrame && Number.isFinite(savedFrame.sy) ? savedFrame.sy : 1; // browsers keep their bars on top
                         return { W, H, fw: f.w, fh: f.h, ox: (f.w - W) * sx, oy: (f.h - H) * sy };
                     }
                     const spots = {}; // id -> { x, y } as fractions of the frame
+                    const projected = new Map(); // last automatic windowed position; do not save it as a manual move
+                    const dragActive = new Set();
+                    const projectAxis = (v, from, to) => from > 0 && to > 0 ? clampAxis(v, from) / from * to : clampAxis(v, to);
+                    function fitWindowWidgets(widgets, W, H) {
+                        const placed = [];
+                        // Position furniture first, then put smaller controls in the nearest available spaces.
+                        for (const r of widgets.slice().sort((a, b) => b.w * b.h - a.w * a.h)) {
+                            const maxX = W - r.w, maxY = H - r.h, gap = 8;
+                            const xs = [r.x, 0, maxX], ys = [r.y, 0, maxY];
+                            for (const q of placed) {
+                                xs.push(q.x - r.w - gap, q.x + q.w + gap, q.x - r.w, q.x + q.w);
+                                ys.push(q.y - r.h - gap, q.y + q.h + gap, q.y - r.h, q.y + q.h);
+                            }
+                            let best;
+                            for (const rawX of xs) for (const rawY of ys) {
+                                const x = Math.round(clampAxis(rawX, maxX)), y = Math.round(clampAxis(rawY, maxY));
+                                let overlap = 0, spacing = 0;
+                                for (const q of placed) {
+                                    const area = (g) => Math.max(0, Math.min(x + r.w, q.x + q.w + g) - Math.max(x, q.x - g))
+                                        * Math.max(0, Math.min(y + r.h, q.y + q.h + g) - Math.max(y, q.y - g));
+                                    overlap += area(0);
+                                    spacing += area(gap);
+                                }
+                                // Move the least possible; weight side and height changes equally in their own axes.
+                                const score = ((x - r.x) / W) ** 2 + ((y - r.y) / H) ** 2 + spacing / (W * H);
+                                if (!best || overlap < best.overlap || (overlap === best.overlap && score < best.score)) best = { x, y, overlap, score };
+                            }
+                            placed.push({ ...r, x: best.x, y: best.y });
+                        }
+                        return placed;
+                    }
                     const toPage = (spot, fr) => ({ x: spot.x * fr.fw - fr.ox, y: spot.y * fr.fh - fr.oy });
                     // A widget bigger than the screen gets the overflow range, as when it's dragged.
                     const clampAxis = (v, max) => Math.max(Math.min(0, max), Math.min(v, Math.max(0, max)));
@@ -7800,6 +7832,18 @@
                         const old = spots[el.id], was = old && toPage(old, fr);
                         const nudged = (now, target, max) => Math.abs(now - clampAxis(target, max)) <= 1 && Math.abs(target - clampAxis(target, max)) > 1;
                         const x = el.offsetLeft, y = el.offsetTop;
+                        const auto = projected.get(el.id);
+                        if (!fr.fw || !fr.fh) return;
+                        if (old && auto && !isPageFull()) {
+                            const xChanged = Math.abs(x - auto.x) > 1, yChanged = Math.abs(y - auto.y) > 1;
+                            if (!xChanged && !yChanged) return;
+                            spots[el.id] = {
+                                x: xChanged ? projectAxis(x, fr.W - el.offsetWidth, fr.fw - el.offsetWidth) / fr.fw : old.x,
+                                y: yChanged ? projectAxis(y, fr.H - el.offsetHeight, fr.fh - el.offsetHeight) / fr.fh : old.y,
+                            };
+                            projected.delete(el.id);
+                            return;
+                        }
                         spots[el.id] = {
                             x: was && nudged(x, was.x, fr.W - el.offsetWidth) ? old.x : (x + fr.ox) / fr.fw,
                             y: was && nudged(y, was.y, fr.H - el.offsetHeight) ? old.y : (y + fr.oy) / fr.fh,
@@ -7809,7 +7853,29 @@
                         const fr = getFrame();
                         lockScreen.style.setProperty('--frame-vw', `${fr.fw / 100}px`);
                         lockScreen.style.setProperty('--frame-vh', `${fr.fh / 100}px`);
-                        DRAGGABLE_ELEMENT_IDS.forEach(id => { const el = document.getElementById(id); if (el && !el.classList.contains('is-full')) placeWidget(el, fr); });
+                        if (!fr.W || !fr.H || dragActive.size) return;
+                        const elements = DRAGGABLE_ELEMENT_IDS.map(id => document.getElementById(id)).filter(Boolean);
+                        if (isPageFull()) {
+                            projected.clear();
+                            elements.forEach(el => { if (!el.classList.contains('is-full')) placeWidget(el, fr); });
+                            return;
+                        }
+                        const widgets = [];
+                        for (const el of elements) {
+                            if (!isShown(el)) continue;
+                            // A short-lived label is not part of the arrangement.
+                            if (el.id === 'fun-stock-name-display') { placeWidget(el, fr); continue; }
+                            if (!spots[el.id]) captureWidget(el, fr);
+                            const spot = spots[el.id], w = el.offsetWidth, h = el.offsetHeight;
+                            if (spot && w && h) widgets.push({ el, w, h,
+                                x: projectAxis(spot.x * fr.fw, fr.fw - w, fr.W - w),
+                                y: projectAxis(spot.y * fr.fh, fr.fh - h, fr.H - h) });
+                        }
+                        for (const r of fitWindowWidgets(widgets, fr.W, fr.H)) {
+                            r.el.style.left = `${r.x}px`;
+                            r.el.style.top = `${r.y}px`;
+                            projected.set(r.el.id, { x: r.x, y: r.y });
+                        }
                     }
                     // Widgets still where the stylesheet put them get a spot of their own, so the next change of size can't move them.
                     // (The stock name flash stays anchored to the bottom right, so its text grows leftwards.)
@@ -7818,7 +7884,7 @@
                         DRAGGABLE_ELEMENT_IDS.forEach(id => { const el = document.getElementById(id); if (el && !spots[id] && id !== 'fun-stock-name-display' && isShown(el)) captureWidget(el, fr); });
                     };
                     window.layoutFrame = getFrame;
-                    window.resetItemPositions = () => { Object.keys(spots).forEach(id => delete spots[id]); placeAll(); };
+                    window.resetItemPositions = () => { Object.keys(spots).forEach(id => delete spots[id]); projected.clear(); placeAll(); };
                     // Once a switch to fullscreen has settled, the page's size there is the frame.
                     let settleTimer = null;
                     const settle = () => {
@@ -7998,6 +8064,7 @@
                             if (pinched && pinch.onEnd) pinch.onEnd();
                             isD = false;
                             isPinching = false;
+                            dragActive.delete(el);
                             if (calMove) { calMove = null; if (window.calendarWidget) window.calendarWidget.moveEnd(); }
                             if (hasMoved || pinched) { // a pinch moves the widget too, to keep it centred while it grows
                                 savePos();
@@ -8008,14 +8075,20 @@
                             }
                             document.removeEventListener('mousemove', mv); 
                             document.removeEventListener('touchmove', mv);
+                            document.removeEventListener('mouseup', stD);
+                            document.removeEventListener('touchend', stD);
+                            document.removeEventListener('touchcancel', stD);
+                            if (hasMoved || pinched) placeAll();
                         };
                         
                         // Adding the same listener twice is a no-op, so a pinch after a one-finger start doesn't double up.
                         const listen = () => {
+                            dragActive.add(el);
                             document.addEventListener('mousemove', mv, { passive: false });
                             document.addEventListener('touchmove', mv, { passive: false });
                             document.addEventListener('mouseup', stD, { once: true });
                             document.addEventListener('touchend', stD, { once: true });
+                            document.addEventListener('touchcancel', stD, { once: true });
                         };
 
                         const sD_longPress = (e) => {
@@ -8117,6 +8190,17 @@
                     DRAGGABLE_ELEMENT_IDS.forEach(id => { const el = document.getElementById(id); if (el) makeDraggable(el); });
                     
                     loadPos();
+                    if (window.ResizeObserver) {
+                        let layoutRaf = 0;
+                        const observer = new ResizeObserver(() => {
+                            if (isPageFull() || layoutRaf) return;
+                            layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; placeAll(); });
+                        });
+                        DRAGGABLE_ELEMENT_IDS.forEach(id => {
+                            const el = document.getElementById(id);
+                            if (el && id !== 'fun-stock-name-display') observer.observe(el);
+                        });
+                    }
                     fetchWeather(); setInterval(fetchWeather, 30 * 60 * 1000);
                     updateStockWidget(); setInterval(updateStockWidget, 60000);
                     checkStockFlashTrigger(); setInterval(checkStockFlashTrigger, 60 * 1000);
