@@ -2818,11 +2818,19 @@
               var tds = res && Array.isArray(res.todos) ? res.todos.filter(function (t) { return t && typeof t.text === 'string' && t.text.trim(); }).slice(0, 50) : [];
               return { events: evs, todos: tds, stale: !!(res && res.stale) };
             }
+            function visible() {
+              return !destroyed && !document.hidden && document.documentElement.contains(root) && root.getClientRects().length > 0;
+            }
+            var pendingFresh = false, activeFresh = false;
+            function drainFresh() { if (pendingFresh) { pendingFresh = false; load(true); } }
             function load(fresh) {
               if (destroyed || typeof opts.loadEvents !== 'function') {
                 if (!destroyed && typeof opts.loadEvents !== 'function' && !known) { lastError = new Error('No loadEvents function'); settledGen++; }
                 return;
               }
+              if (!visible() || (!fresh && Date.now() - lastLoadAt < REFRESH_MS)) return;
+              if (inflight) { if (fresh && !activeFresh) pendingFresh = true; return; }
+              activeFresh = !!fresh;
               var seq = ++loadSeq;
               inflight++;
               lastLoadAt = Date.now();
@@ -2834,14 +2842,14 @@
               });
               Promise.race([p, timeout]).then(function (res) {
                 clearTimeout(timer); inflight--;
-                if (destroyed || seq !== loadSeq) return;
+                if (destroyed || seq !== loadSeq) { drainFresh(); return; }
                 known = normalize(res); lastError = null; settledGen++;
-                onData();
+                onData(); drainFresh();
               }, function (err) {
                 clearTimeout(timer); inflight--;
-                if (destroyed || seq !== loadSeq) return;
+                if (destroyed || seq !== loadSeq) { drainFresh(); return; }
                 lastError = err || new Error('Unknown error'); settledGen++;
-                onData();
+                onData(); drainFresh();
               });
             }
             function onData() {
@@ -2861,7 +2869,8 @@
               void E.list.scrollHeight;
               phPlace(0);
             }
-            function reload() {
+            function reload(result) {
+              if (result) { ++loadSeq; known = normalize(result); lastLoadAt = result.fetchedAt || Date.now(); lastError = null; settledGen++; onData(); return; }
               if (revealed && !known) { lastError = null; renderContent(true); }  // show the skeleton while retrying
               load(true);
             }
@@ -3705,7 +3714,7 @@
               phTimerStart();
               refreshDate();
               scheduleMidnight();
-              if (Date.now() - lastLoadAt > 20000) load(false);
+              load(false);
             }
             E.panel.addEventListener('click', onPanelClick);
             E.slides.addEventListener('pointerdown', onPhDown);
@@ -3727,7 +3736,9 @@
             setAccent(opts.accent);
             refreshDate();
             scheduleMidnight();
-            load(false);
+            var cached = typeof opts.cachedEvents === 'function' ? opts.cachedEvents() : null;
+            if (cached) reload(cached);
+            if (!cached || Date.now() - cached.fetchedAt >= REFRESH_MS) { lastLoadAt = 0; load(false); }
             // Warm up the pose/sampling code once while idle so the first tap starts instantly on slow CPUs.
             var warmTimer = setTimeout(function () {
               try {
@@ -3743,6 +3754,7 @@
               close: close,
               refreshDate: refreshDate,
               reload: reload,
+              resume: function () { load(false); },
               intro: intro,
               setAccent: setAccent,
               setMode: setMode,
@@ -4400,7 +4412,7 @@
 
           var NETWORK_MESSAGE = 'Could not reach HomeDash. The car may be offline, or HomeDash does not allow this site to read it.';
 
-          function fetchJson(url, timeoutMs) {
+          function fetchJson(url, timeoutMs, fresh) {
             var fetchFn = root.fetch;
             if (typeof fetchFn !== 'function') {
               return Promise.reject(loadError('network', 'This browser cannot fetch data.'));
@@ -4428,7 +4440,7 @@
                 settle(reject, loadError('network', 'HomeDash did not answer within ' + Math.round(timeoutMs / 1000) + ' s.', { reason: 'timeout' }));
               }, timeoutMs);
 
-              var init = { cache: 'no-store', credentials: 'omit' };
+              var init = { cache: fresh ? 'no-store' : 'default', credentials: 'omit' };
               if (controller) init.signal = controller.signal;
               Promise.resolve()
                 .then(function () { return fetchFn.call(root, url, init); })
@@ -4505,7 +4517,7 @@
             for (var i = 0; i < order.length && !doc; i++) {
               var attempt = order[i];
               try {
-                doc = readDocument(await fetchJson(attempt === 'api' ? apiUrl(base, fresh) : blobUrl, timeoutMs));
+                doc = readDocument(await fetchJson(attempt === 'api' ? apiUrl(base, fresh) : blobUrl, timeoutMs, fresh));
                 source = attempt;
               } catch (error) {
                 if (!firstError) firstError = error;
@@ -4551,7 +4563,14 @@
             throw firstError || loadError('network', NETWORK_MESSAGE);
           }
 
+          function cached() {
+            var record = readCache(getUrl());
+            if (!record) return null;
+            return { events: upcoming(record.events, new Date(), 7), todos: cachedTodos(record), stale: Date.now() - record.fetchedAt >= 600000, fetchedAt: record.fetchedAt, source: 'cache' };
+          }
+
           root.homeDashCalendar = {
+            cached: cached,
             getUrl: getUrl,
             setUrl: setUrl,
             normalizeUrl: normalizeUrl,
@@ -7573,6 +7592,7 @@
                         if (controller || !window.CalendarWidget || !data) return;
                         controller = window.CalendarWidget.mount(widget, {
                             loadEvents: (opts) => data.load(opts),
+                            cachedEvents: () => data.cached(),
                             onSettings: openSettings,
                             accent: look.accent,
                             mode: look.mode,
@@ -7626,7 +7646,7 @@
                         widget.classList.toggle('hidden', !visible);
                         toggle.checked = visible;
                         write(VISIBLE_KEY, String(visible));
-                        if (visible) { mount(); keepOnScreen(); if (controller) controller.refreshDate(); }
+                        if (visible) { mount(); keepOnScreen(); if (controller) { controller.refreshDate(); controller.resume(); } }
                     }
                     function unlock() {
                         const first = !isUnlocked() || widget.classList.contains('hidden');
@@ -7661,7 +7681,7 @@
                             if (result.stale) { setStatus("Couldn't reach HomeDash. Showing the events saved on the car.", 'bad'); return; }
                             const count = result.events.length;
                             setStatus(count ? `Connected. Next up: ${result.events[0].title}.` : 'Connected. Nothing coming up.', 'ok');
-                            if (controller) controller.reload();
+                            if (controller) controller.reload(result);
                         }, (err) => setStatus(err && err.message ? err.message : "Couldn't reach HomeDash.", 'bad'));
                     }
 
