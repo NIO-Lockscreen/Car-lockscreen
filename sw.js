@@ -5,7 +5,7 @@
 // - Wallpapers: the page keeps its saved wallpapers in WALLPAPER_CACHE; images found there are served from it.
 // Everything else (weather, stocks, radio, video, the phone relay, the phone mirror) goes straight to the network.
 // Bump STATIC_CACHE when this file changes in a way that needs the old static cache dropped.
-const STATIC_CACHE = 'lockscreen-static-v3';
+const STATIC_CACHE = 'lockscreen-static-v4';
 const WALLPAPER_CACHE = 'lockscreen-wallpapers';
 const NAV_TIMEOUT_MS = 4000;
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -28,7 +28,7 @@ const isShell = (url) => url.origin === self.location.origin
     && (url.href.split(/[?#]/)[0] === SHELL_URL || url.pathname === new URL('index.html', SHELL_URL).pathname);
 
 const shellResponse = (event) => {
-    const network = fetch(event.request).then((res) => {
+    const network = fetch(event.request, { cache: 'no-cache' }).then((res) => {
         if (!res.ok) return res;
         const copy = res.clone();
         return caches.open(STATIC_CACHE).then((cache) => cache.put(SHELL_URL, copy)).then(() => res);
