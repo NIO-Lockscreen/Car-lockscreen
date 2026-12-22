@@ -1664,7 +1664,7 @@
           var GRAV = 4000;                    // px/s^2 - gravity for every hop, jump and rock
           var CORNER = 0.225;                 // tile corner radius / tile size (matches the tile's CSS border-radius)
           var STEP = 1000 / 60;               // keyframe sampling interval (ms)
-          var REFRESH_MS = 10 * 60 * 1000;    // background prefetch interval
+          var REFRESH_MS = 30 * 60 * 1000;    // visible refresh interval
           var LOAD_TIMEOUT = 15000;
           var THINK_MAX = 3200;               // max "thinking" time before opening with a skeleton
 
@@ -3876,6 +3876,7 @@
           var BLOB_HOST = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i;
           var BLOB_EVENTS_PATH = '/home-organizer/events.json';
           var TIMEOUT_MS = 8000;
+          var CACHE_FRESH_MS = 30 * 60 * 1000;
           // After the API failed at the network level while the Blob copy answered
           // (what a CORS block looks like), read the Blob copy first for a while
           // instead of spending a HomeDash server read on every refresh.
@@ -4566,7 +4567,7 @@
           function cached() {
             var record = readCache(getUrl());
             if (!record) return null;
-            return { events: upcoming(record.events, new Date(), 7), todos: cachedTodos(record), stale: Date.now() - record.fetchedAt >= 600000, fetchedAt: record.fetchedAt, source: 'cache' };
+            return { events: upcoming(record.events, new Date(), 7), todos: cachedTodos(record), stale: Date.now() - record.fetchedAt >= CACHE_FRESH_MS, fetchedAt: record.fetchedAt, source: 'cache' };
           }
 
           root.homeDashCalendar = {
